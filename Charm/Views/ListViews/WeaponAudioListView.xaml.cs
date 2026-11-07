@@ -13,12 +13,14 @@ using System.Windows;
 using System.Windows.Controls;
 using Arithmic;
 using NAudio.Wave;
+using Newtonsoft.Json;
 using Restless.WaveForm.Renderer;
 using Restless.WaveForm.Settings;
 using Tiger;
 using Tiger.Schema.Audio;
 using Tiger.Schema.Entity;
 using Tiger.Schema.Investment;
+using TigerAnimation = Tiger.Schema.Animation.Animation;
 
 namespace Charm;
 
@@ -37,6 +39,8 @@ public partial class WeaponAudioListView : UserControl
     private WaveStream _currentSoundStream;
 
     private WeaponItem _currentWeapon;
+    private List<WeaponClipEvent>? _clipEvents;
+    private uint? _clipEventsWeapon;
 
     public WeaponAudioListView()
     {
@@ -221,6 +225,11 @@ public partial class WeaponAudioListView : UserControl
                 $"Exporting {++currentIndex}/{totalSounds}: {category.Name}")).ToList()
         );
 
+#if DEBUG
+        foreach (WeaponAudioCategory category in items)
+            await ExportCategoryEvents(category);
+#endif
+
         await Task.Run(() =>
         {
             foreach (var category in items)
@@ -251,6 +260,9 @@ public partial class WeaponAudioListView : UserControl
     {
         var datacontext = (UIHelper.GetParentAtDepth(sender as FrameworkElement, 3) as FrameworkElement).DataContext;
         WeaponAudioCategory category = datacontext as WeaponAudioCategory;
+#if DEBUG
+        await ExportCategoryEvents(category);
+#endif
         var items = category.Sounds;
         if (items.Count == 0)
             return;
@@ -343,6 +355,109 @@ public partial class WeaponAudioListView : UserControl
     }
 
 
+    private async Task ExportCategoryEvents(WeaponAudioCategory category)
+    {
+        if (category.Source is null || _currentWeapon is null)
+            return;
+
+        WeaponAudioSource source = category.Source;
+
+        List<WeaponClipEvent> clipEvents;
+        try
+        {
+            clipEvents = await Task.Run(GetClipEvents);
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Couldnt read the weapon clip events: {ex}");
+            return;
+        }
+
+        var export = new
+        {
+            Weapon = _currentWeapon.Name,
+            Category = category.Name,
+            ClipFrames = clipEvents
+                .Where(x => x.Named ? source.AnimationEventHash == x.NameHash : source.WwiseEvent == x.WwiseEvent)
+                .OrderBy(x => x.Clip).ThenBy(x => x.Frame)
+                .Select(x => new
+                {
+                    Clip = $"{x.Clip:X8}",
+                    x.Actions,
+                    x.Frame,
+                    Seconds = MathF.Round(x.Frame / 30f, 4),
+                }).ToList(),
+        };
+
+        string savePath = Config.GetExportSavePath() + $"/Sound/{_currentWeapon.Name}/{category.Name}/";
+        Directory.CreateDirectory(savePath);
+        File.WriteAllText($"{savePath}/{category.Name}_{source.WwiseEvent:X8}_events.json", JsonConvert.SerializeObject(export, Formatting.Indented));
+    }
+
+
+    private List<WeaponClipEvent> GetClipEvents()
+    {
+        if (_clipEvents != null && _clipEventsWeapon == _currentWeapon.Hash.Hash32)
+            return _clipEvents;
+
+        List<WeaponClipEvent> events = new();
+        InventoryItem item = Investment.Get().GetInventoryItem(_currentWeapon.Hash);
+        Entity? animationEntity = Investment.Get().GetWeaponAnimationEntity(item, out TigerHash? animationTag);
+        if (animationEntity?.Animations is null || animationTag is null)
+        {
+            Log.Warning($"No weapon animation entity for {_currentWeapon.Name}.");
+            return events;
+        }
+
+        HashSet<FileHash> seen = new();
+        foreach (EntityAnimations animations in animationEntity.Animations)
+        {
+            Dictionary<FileHash, List<string>>? used;
+            try
+            {
+                used = animations.GetWeaponAnimations(animationTag);
+            }
+            catch (Exception ex)
+            {
+                Log.Debug($"Couldnt find the weapon animation selector: {ex.Message}");
+                continue;
+            }
+
+            if (used is null)
+                continue;
+
+            foreach (var (clipHash, actions) in used)
+            {
+                if (!seen.Add(clipHash))
+                    continue;
+
+                var clip = FileResourcer.Get().GetFile<TigerAnimation>(clipHash);
+                using TigerReader reader = clip.GetReader();
+                foreach (S80808C08 frameEvent in clip.TagData.FrameEvents)
+                {
+                    dynamic? value;
+                    try
+                    {
+                        value = frameEvent.Pointer.GetValue(reader);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+
+                    if (value is S80808C11 named)
+                        events.Add(new WeaponClipEvent(clipHash.Hash32, actions, true, named.Unk00, named.Unk08.Hash32, 0));
+                    else if (value is S80808C13 sound && sound.EventTag != null && sound.EventTag.IsValid())
+                        events.Add(new WeaponClipEvent(clipHash.Hash32, actions, false, sound.StartFrame, 0, sound.EventTag.Hash32));
+                }
+            }
+        }
+
+        _clipEventsWeapon = _currentWeapon.Hash.Hash32;
+        _clipEvents = events;
+        return events;
+    }
+
     #region Audio loading
 
     // Sword audio 0x18 B6368080, E043EA80 (E143EA80 pattern ent) for testing
@@ -399,6 +514,11 @@ public partial class WeaponAudioListView : UserControl
                         Name = s.TagPath.Value?.Split("\\").Last().Split(".")[0] ?? "",
                         Sounds = new()
                     };
+                    category.Source = new WeaponAudioSource
+                    {
+                        WwiseEvent = s.EventTag.Hash32,
+                        AnimationEventHash = audio.WwiseEventHash.Hash32,
+                    };
                     foreach (var sound in categorySounds.TagData.Wems)
                     {
                         if (sound is null)
@@ -434,7 +554,8 @@ public partial class WeaponAudioListView : UserControl
             WeaponAudioCategory category = new()
             {
                 Name = name == "" ? categorySounds.Hash : name,
-                Sounds = new()
+                Sounds = new(),
+                Source = new WeaponAudioSource { WwiseEvent = categorySounds.Hash.Hash32 },
             };
             foreach (var sound in categorySounds.TagData.Wems)
             {
@@ -677,6 +798,13 @@ public partial class WeaponAudioListView : UserControl
     {
         public string Name { get; set; }
         public List<WeaponAudioItem> Sounds { get; set; }
+        public WeaponAudioSource? Source { get; set; }
+    }
+
+    public class WeaponAudioSource
+    {
+        public uint WwiseEvent { get; set; }
+        public uint? AnimationEventHash { get; set; }
     }
 
     public class WeaponAudioItem : INotifyPropertyChanged
@@ -763,6 +891,27 @@ public partial class WeaponAudioListView : UserControl
             });
         }
     }
+
+    public struct WeaponClipEvent
+    {
+        public uint Clip { get; }
+        public List<string> Actions { get; }
+        public bool Named { get; }
+        public int Frame { get; }
+        public uint NameHash { get; }
+        public uint WwiseEvent { get; }
+
+        public WeaponClipEvent(uint clip, List<string> actions, bool named, int frame, uint nameHash, uint wwiseEvent)
+        {
+            Clip = clip;
+            Actions = actions;
+            Named = named;
+            Frame = frame;
+            NameHash = nameHash;
+            WwiseEvent = wwiseEvent;
+        }
+    }
+
 
     private class SineSettings : RenderSettings
     {
