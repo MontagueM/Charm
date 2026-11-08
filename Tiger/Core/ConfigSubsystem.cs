@@ -29,6 +29,7 @@ public class CommonSettings
     public bool SaveShaderHLSL { get; set; } = false;
     public bool SaveEquirectCubemaps { get; set; } = false;
     public bool ExportAnimations { get; set; } = false;
+    public bool ExportAdditiveAsDelta { get; set; } = false;
 }
 
 public class UnrealSettings
@@ -261,6 +262,17 @@ public class ConfigSubsystem : Subsystem<ConfigSubsystem>
     public bool GetExportAnimations()
     {
         return _settings.Common.ExportAnimations;
+    }
+
+    public void SetExportAdditiveAsDelta(bool b)
+    {
+        _settings.Common.ExportAdditiveAsDelta = b;
+        Save();
+    }
+
+    public bool GetExportAdditiveAsDelta()
+    {
+        return _settings.Common.ExportAdditiveAsDelta;
     }
 
     private string _configFilePath = "./config.json";

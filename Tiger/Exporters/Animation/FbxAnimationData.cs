@@ -29,7 +29,8 @@ public sealed class FbxAnimationData
 
 public static class FbxAnimationBuilder
 {
-    public static FbxAnimationData Build(string name, BoneAnimation[] objectSpace, EntitySkeleton skeleton, LayerType layerType, int frameCount, double frameRate = 30)
+    public static FbxAnimationData Build(string name, BoneAnimation[] objectSpace, EntitySkeleton skeleton, LayerType layerType, int frameCount, double frameRate = 30,
+        BoneAnimation[]? neutral = null)
     {
         List<BoneNode> nodes = skeleton.BoneNodes;
         int n = nodes.Count;
@@ -54,6 +55,32 @@ public static class FbxAnimationBuilder
             };
         }
 
+        Mat4[]? bindLocal = null, neutralLocalInverse = null;
+        if (neutral != null)
+        {
+            if (neutral.Length != n)
+                throw new InvalidDataException($"The neutral pose has {neutral.Length} bones but the skeleton has {n}");
+
+            bindLocal = new Mat4[n];
+            neutralLocalInverse = new Mat4[n];
+            var bindGlobal = new Mat4[n];
+            var neutralGlobal = new Mat4[n];
+            for (int b = 0; b < n; b++)
+            {
+                int parent = nodes[b].ParentNodeIndex;
+                if (parent >= b)
+                    throw new InvalidDataException($"Bone {b} has parent {parent}, which comes later in the skeleton");
+
+                bindGlobal[b] = Mat4.FromTransform(nodes[b].DefaultObjectSpaceTransform);
+                bindLocal[b] = parent >= 0 ? Mat4.Mul(bindGlobal[parent].Inverse(), bindGlobal[b]) : bindGlobal[b];
+
+                System.Numerics.Vector4 q = neutral[b].Rotations[0];
+                neutralGlobal[b] = Mat4.Compose(neutral[b].Translations[0], new GlmQuat(q.W, q.X, q.Y, q.Z), neutral[b].Scales[0]);
+                Mat4 neutralLocal = parent >= 0 ? Mat4.Mul(neutralGlobal[parent].Inverse(), neutralGlobal[b]) : neutralGlobal[b];
+                neutralLocalInverse[b] = neutralLocal.Inverse();
+            }
+        }
+
         var global = new Mat4[n];
         var previousAngles = new Vector3?[n];
 
@@ -73,6 +100,9 @@ public static class FbxAnimationBuilder
                 global[b] = Mat4.Compose(translation, animated, scale);
 
                 Mat4 local = parent >= 0 ? Mat4.Mul(global[parent].Inverse(), global[b]) : global[b];
+                if (bindLocal != null && neutralLocalInverse != null)
+                    local = Mat4.Mul(bindLocal[b], Mat4.Mul(neutralLocalInverse[b], local));
+
                 local.Decompose(out Vector3 s, out GlmQuat r, out Vector3 t);
 
                 Vector3 angles = EulerXyz.FromQuaternion(r, previousAngles[b]);

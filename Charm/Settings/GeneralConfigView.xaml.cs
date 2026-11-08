@@ -118,6 +118,15 @@ public partial class GeneralConfigView : UserControl
         expAnim.ChangeButton.Click += ExportAnimations_OnClick;
         ExportingConfigPanel.Children.Add(expAnim);
 
+        ConfigSettingToggleControl deltaAnims = new()
+        {
+            SettingName = "Export Additive Animations As Deltas",
+            SettingLabel = "Export additive animations as deltas so they can easily be added onto other animations (NLA/additive layers)."
+        };
+        deltaAnims.SettingValue = _config.GetExportAdditiveAsDelta().ToString();
+        deltaAnims.ChangeButton.Click += ExportAdditiveAsDelta_OnClick;
+        ExportingConfigPanel.Children.Add(deltaAnims);
+
         // Whether to export shader hlsl files
         ConfigSettingToggleControl hlsl = new()
         {
@@ -424,6 +433,12 @@ public partial class GeneralConfigView : UserControl
         _config.SetCustomRenderer(!_config.GetCustomRenderer());
         ExperimentalWarning(_config.GetCustomRenderer());
 
+        PopulateConfigPanel();
+    }
+
+    private void ExportAdditiveAsDelta_OnClick(object sender, RoutedEventArgs e)
+    {
+        _config.SetExportAdditiveAsDelta(!_config.GetExportAdditiveAsDelta());
         PopulateConfigPanel();
     }
 

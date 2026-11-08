@@ -543,9 +543,9 @@ public sealed class WeaponAction
 }
 
 
-public sealed record WeaponLayerClip(string Track, int Layer, int Child, Animation.Animation Clip, TrackFrameMode FrameMode, LayerFrameSource Frame, uint? WeightVariable = null)
+public sealed record WeaponLayerClip(string Track, int Layer, int Child, Animation.Animation Clip, TrackFrameMode FrameMode, LayerFrameSource Frame, uint? WeightVariable = null, bool PlaysOnOutput = false)
 {
-    public bool Loops => FrameMode is TrackFrameMode.Clock or TrackFrameMode.Speed;
+    public bool Loops => !PlaysOnOutput && FrameMode is TrackFrameMode.Clock or TrackFrameMode.Speed;
 
     public float Weight(LayerInputs? inputs) => WeightVariable is null ? 1f : inputs?.WeightOf(WeightVariable.Value) ?? 0f;
 

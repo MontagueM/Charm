@@ -199,34 +199,48 @@ public class Animation : Tag<SAnimationClip>
     // decodes the clip and runs it on the rig
     public BoneAnimation[] Evaluate(
         EntityRuntimeRig rig, EntitySkeleton skeleton,
-        bool localSpace = true, IReadOnlyList<WeaponLayerClip>? layers = null, HandIkSetup? hands = null, LayerInputs? inputs = null, int? frameCount = null)
+        bool localSpace = true, IReadOnlyList<WeaponLayerClip>? layers = null, HandIkSetup? hands = null, LayerInputs? inputs = null, int? frameCount = null,
+        bool holdBase = false)
     {
         var controls = AnimationDecoder.Decode(this);
-        var objectSpace = RigRetarget.Retarget(this, controls, skeleton, rig, layers, hands, inputs, frameCount);
+        var objectSpace = RigRetarget.Retarget(this, controls, skeleton, rig, layers, hands, inputs, frameCount, holdBase);
         return localSpace ? RigRetarget.ToLocalSpace(this, objectSpace, skeleton) : objectSpace;
     }
 
     public FbxAnimationData EvaluateForFbx(
         EntityRuntimeRig rig, EntitySkeleton skeleton, string name, LayerType layerType,
-        double frameRate = 30, IReadOnlyList<WeaponLayerClip>? layers = null, HandIkSetup? hands = null, LayerInputs? inputs = null, int? frameCount = null)
+        double frameRate = 30, IReadOnlyList<WeaponLayerClip>? layers = null, HandIkSetup? hands = null, LayerInputs? inputs = null, int? frameCount = null,
+        bool relativeToNeutral = false, bool holdBase = false, BoneAnimation[]? neutralPose = null)
     {
-        var objectSpace = Evaluate(rig, skeleton, false, layers, hands, inputs, frameCount);
-        return FbxAnimationBuilder.Build(name, objectSpace, skeleton, layerType, frameCount ?? FrameCount, frameRate);
+        var objectSpace = Evaluate(rig, skeleton, false, layers, hands, inputs, frameCount, holdBase);
+        var neutral = neutralPose ?? (relativeToNeutral ? RigRetarget.NeutralPose(skeleton, rig) : null);
+        return FbxAnimationBuilder.Build(name, objectSpace, skeleton, layerType, frameCount ?? FrameCount, frameRate, neutral);
     }
 
     public FbxAnimationData EvaluateWeaponForFbx(
         EntityRuntimeRig rig, EntitySkeleton rigSkeleton, EntitySkeleton weaponSkeleton, string name, LayerType layerType,
-        double frameRate = 30, IReadOnlyList<WeaponLayerClip>? layers = null, HandIkSetup? hands = null, LayerInputs? inputs = null, int? frameCount = null)
+        double frameRate = 30, IReadOnlyList<WeaponLayerClip>? layers = null, HandIkSetup? hands = null, LayerInputs? inputs = null, int? frameCount = null,
+        bool relativeToNeutral = false, bool holdBase = false, BoneAnimation[]? neutralPose = null)
     {
         int first = AnimationSkinning.WeaponFirstBone(rigSkeleton, weaponSkeleton);
-        var objectSpace = Evaluate(rig, rigSkeleton, false, layers, hands, inputs, frameCount);
+        var objectSpace = Evaluate(rig, rigSkeleton, false, layers, hands, inputs, frameCount, holdBase);
         var weaponBones = weaponSkeleton.BoneNodes;
 
         var anchor = RigTransform.Compose(
             RigTransform.FromObjectSpace(weaponBones[0].DefaultObjectSpaceTransform),
             ToRigTransform(objectSpace[first], 0).Inverse());
 
-        var weapon = new BoneAnimation[weaponBones.Count];
+        var weapon = AnchorWeapon(objectSpace, first, weaponBones.Count, anchor);
+
+        var neutralRig = neutralPose ?? (relativeToNeutral ? RigRetarget.NeutralPose(rigSkeleton, rig) : null);
+        var neutral = neutralRig != null ? AnchorWeapon(neutralRig, first, weaponBones.Count, anchor) : null;
+
+        return FbxAnimationBuilder.Build(name, weapon, weaponSkeleton, layerType, frameCount ?? FrameCount, frameRate, neutral);
+    }
+
+    private static BoneAnimation[] AnchorWeapon(BoneAnimation[] objectSpace, int first, int count, RigTransform anchor)
+    {
+        var weapon = new BoneAnimation[count];
         for (int i = 0; i < weapon.Length; i++)
         {
             BoneAnimation source = objectSpace[first + i];
@@ -249,7 +263,7 @@ public class Animation : Tag<SAnimationClip>
             weapon[i] = bone;
         }
 
-        return FbxAnimationBuilder.Build(name, weapon, weaponSkeleton, layerType, frameCount ?? FrameCount, frameRate);
+        return weapon;
     }
 
     private static RigTransform ToRigTransform(BoneAnimation bone, int frame)

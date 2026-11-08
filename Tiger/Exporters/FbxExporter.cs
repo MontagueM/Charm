@@ -329,6 +329,24 @@ public class FbxExporter : AbstractExporter
 
         WeaponLayerContext? layerContext = weaponTag != null ? WeaponLayerContext.Create(entity, weaponTag) : null;
 
+        (Tiger.Schema.Animation.Animation Clip, int Row)? idleBase = null;
+        if (layerContext != null && hands != null && _config.GetExportAdditiveAsDelta())
+        {
+            foreach (var entry in layerContext.Entries)
+            {
+                if (entry.Clip.TagData.LayerType == LayerType.Additive || !entry.Names.Any(x => string.Equals(x, "idle", StringComparison.OrdinalIgnoreCase)))
+                    continue;
+
+                entry.Clip.LoadAnimation();
+                if (program.CompatibleControlCount(entry.Clip.TagData.RigComponents) == 0 || entry.Clip.TryReadHandConstraints() is not { Constraints.Count: > 0 })
+                    continue;
+
+                idleBase = (entry.Clip, entry.Row);
+
+                break;
+            }
+        }
+
         int unplayable = 0;
         HashSet<FileHash> seen = new();
         List<(FileHash Hash, FbxAnimationData Data)> evaluated = new();
@@ -401,10 +419,26 @@ public class FbxExporter : AbstractExporter
                         HandIkSetup? clipHands = additive ? null : hands;
 
                         FbxAnimationData Evaluate(string clipName, LayerInputs? inputs, int? frameCount = null) => weaponSkeleton != null
-                            ? animation.EvaluateWeaponForFbx(entity.RuntimeRig, entity.Skeleton, weaponSkeleton, clipName, animation.LayerType, layers: layers, hands: clipHands, inputs: inputs, frameCount: frameCount)
-                            : animation.EvaluateForFbx(entity.RuntimeRig, entity.Skeleton, clipName, animation.LayerType, layers: layers, hands: clipHands, inputs: inputs, frameCount: frameCount);
+                            ? animation.EvaluateWeaponForFbx(entity.RuntimeRig, entity.Skeleton, weaponSkeleton, clipName, animation.LayerType, layers: layers, hands: clipHands, inputs: inputs, frameCount: frameCount, relativeToNeutral: additive && _config.GetExportAdditiveAsDelta())
+                            : animation.EvaluateForFbx(entity.RuntimeRig, entity.Skeleton, clipName, animation.LayerType, layers: layers, hands: clipHands, inputs: inputs, frameCount: frameCount, relativeToNeutral: additive && _config.GetExportAdditiveAsDelta());
 
-                        evaluated.Add((animation.Hash, Evaluate(name, null)));
+                        if (additive && idleBase is { } idle)
+                        {
+                            var idleLayers = layerContext!.ForRow(idle.Row);
+                            var onTop = new WeaponLayerClip("additive", -1, 0, animation, TrackFrameMode.Clock, new LayerFrameSource(LayerFrameKind.Zero), PlaysOnOutput: true);
+
+                            var played = idleLayers.Append(onTop).ToList();
+                            var idlePose = idle.Clip.Evaluate(entity.RuntimeRig, entity.Skeleton, false, idleLayers, hands, null, 1, holdBase: true);
+                            int length = Math.Max(animation.FrameCount, 1);
+
+                            evaluated.Add((animation.Hash, weaponSkeleton != null
+                                ? idle.Clip.EvaluateWeaponForFbx(entity.RuntimeRig, entity.Skeleton, weaponSkeleton, name, animation.LayerType, layers: played, hands: hands, frameCount: length, holdBase: true, neutralPose: idlePose)
+                                : idle.Clip.EvaluateForFbx(entity.RuntimeRig, entity.Skeleton, name, animation.LayerType, layers: played, hands: hands, frameCount: length, holdBase: true, neutralPose: idlePose)));
+                        }
+                        else
+                        {
+                            evaluated.Add((animation.Hash, Evaluate(name, null)));
+                        }
 
                         var driven = layers?.Where(x => x.WeightVariable is not null).Select(x => LayerInputs.NameOf(x.WeightVariable!.Value)).Where(x => x != null).Distinct().ToList();
                         foreach (string variant in driven ?? new())
@@ -414,6 +448,7 @@ public class FbxExporter : AbstractExporter
                             {
                                 int longest = layers!.Where(x => x.WeightVariable is uint v && LayerInputs.NameOf(v) == variant)
                                     .Max(x => { x.Clip.LoadAnimation(); return x.Clip.FrameCount; });
+
                                 if (longest > 1)
                                     cycle = longest;
                             }
@@ -456,7 +491,7 @@ public class FbxExporter : AbstractExporter
         }
     }
 
-    private static List<S808081A9>? GetWeaponPoints(ExporterScene scene)
+    internal static List<S808081A9>? GetWeaponPoints(ExporterScene scene)
     {
         List<Entity> parts = new();
         foreach (ExporterEntity exported in scene.Entities)

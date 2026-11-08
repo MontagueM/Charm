@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using Arithmic;
 using Newtonsoft.Json;
 using Tiger.Schema;
+using Tiger.Schema.Animation;
+using Tiger.Schema.Entity;
 
 namespace Tiger.Exporters;
 
@@ -114,6 +116,8 @@ class MetadataScene
             }
         }
 
+        AddWeaponPoints(scene);
+
         foreach (KeyValuePair<string, List<FileHash>> dyemaps in scene.TerrainDyemaps)
         {
             foreach (FileHash dyemap in dyemaps.Value)
@@ -155,6 +159,64 @@ class MetadataScene
         }
 
         _config["Parts"][part.SubName].PartMaterials[partName] = part.Material?.Hash ?? "";
+    }
+
+    private void AddWeaponPoints(ExporterScene scene)
+    {
+        if (scene.OverrideSkeleton == null || scene.WeaponAnimationEntity == null)
+            return;
+
+        try
+        {
+            var points = FbxExporter.GetWeaponPoints(scene);
+            if (points == null)
+                return;
+
+            var bones = scene.OverrideSkeleton.BoneNodes;
+
+            var rig = scene.WeaponAnimationEntity?.Skeleton;
+            int first = rig != null ? AnimationSkinning.WeaponFirstBone(rig, scene.OverrideSkeleton) : -1;
+            var rigBones = rig?.BoneNodes;
+
+            List<JsonWeaponPoint> json = new();
+            foreach (var point in points)
+            {
+                if (point.Bone < 0 || point.Bone >= bones.Count)
+                    continue;
+
+                string hex = point.Name.Hash32.ToString("X8");
+                string name = GlobalStrings.Get().GetString(point.Name);
+                name = string.IsNullOrEmpty(name) || (name.Length <= 8 && name.All(Uri.IsHexDigit)) ? hex : name;
+
+                var entry = new JsonWeaponPoint
+                {
+                    Name = name,
+                    Hash = point.Name.Hash32,
+                    Bone = bones[point.Bone].HashString,
+                    BoneIndex = point.Bone,
+                    Translation = new[] { point.Translation.X, point.Translation.Y, point.Translation.Z },
+                    Rotation = new[] { point.Rotation.X, point.Rotation.Y, point.Rotation.Z, point.Rotation.W },
+                };
+
+                if (rigBones != null && first + point.Bone < rigBones.Count)
+                {
+                    var bind = RigBindPoint(rigBones[first + point.Bone], point);
+                    entry.RigBone = rigBones[first + point.Bone].HashString;
+                    entry.RigBoneHead = new[] { rigBones[first + point.Bone].DefaultObjectSpaceTransform.Translation.X, rigBones[first + point.Bone].DefaultObjectSpaceTransform.Translation.Y, rigBones[first + point.Bone].DefaultObjectSpaceTransform.Translation.Z };
+                    entry.BindTranslation = new[] { bind.Translation.X, bind.Translation.Y, bind.Translation.Z };
+                    entry.BindRotation = new[] { bind.Rotation.X, bind.Rotation.Y, bind.Rotation.Z, bind.Rotation.W };
+                }
+
+                json.Add(entry);
+            }
+
+            if (json.Count > 0)
+                _config["WeaponPoints"] = json;
+        }
+        catch (Exception e)
+        {
+            Log.Warning($"Couldnt export the weapon points for {scene.Name}: {e.Message}");
+        }
     }
 
     public void SetType(ExportType type, DataExportType datatype)
@@ -244,6 +306,35 @@ class MetadataScene
         public float[] RotationOffset;  // Quaternion
         public JsonMisc Misc;
         public Dictionary<string, string> PartMaterials;
+    }
+
+    private static RigTransform RigBindPoint(BoneNode bone, S808081A9 point)
+    {
+        var rotation = new System.Numerics.Quaternion(point.Rotation.X, point.Rotation.Y, point.Rotation.Z, point.Rotation.W);
+        var local = new RigTransform(System.Numerics.Quaternion.Normalize(rotation), new System.Numerics.Vector3(point.Translation.X, point.Translation.Y, point.Translation.Z), 1);
+        return RigTransform.Compose(RigTransform.FromObjectSpace(bone.DefaultObjectSpaceTransform), local);
+    }
+
+    public struct JsonWeaponPoint
+    {
+        public string Name;
+        public uint Hash;
+        public string Bone;
+        public int BoneIndex;
+        public float[] Translation;
+        public float[] Rotation;
+
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public string RigBone;
+
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public float[] RigBoneHead;
+
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public float[] BindTranslation;
+
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public float[] BindRotation;
     }
 
     public struct JsonInstance

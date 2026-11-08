@@ -19,7 +19,7 @@ public static class RigRetarget
 {
     // evaluates every frame of the clip, object space tracks per skeleton bone
     public static BoneAnimation[] Retarget(Animation clip, BoneTracks[] controls, EntitySkeleton skeleton, EntityRuntimeRig rig, IReadOnlyList<WeaponLayerClip>? layers = null,
-        HandIkSetup? hands = null, LayerInputs? inputs = null, int? frameCount = null)
+        HandIkSetup? hands = null, LayerInputs? inputs = null, int? frameCount = null, bool holdBase = false)
     {
         RigProgram program = new(rig, skeleton);
         ClipChannels channels = new(clip, controls, program);
@@ -46,20 +46,22 @@ public static class RigRetarget
         RigTransform[] pose = new RigTransform[program.BoneCount];
         for (int frame = 0; frame < frames; frame++)
         {
+            int baseFrame = holdBase ? 0 : frame;
+
             program.CopyDefaults(values);
-            channels.Apply(frame, false, values, 1f);
+            channels.Apply(baseFrame, false, values, 1f);
 
             foreach (var (layer, track, _) in layerChannels)
-                layer.Apply(track.FrameFor(frame, baseFrames, layer.FrameCount), track.Loops, values, track.Weight(inputs));
+                layer.Apply(track.FrameFor(track.PlaysOnOutput ? frame : baseFrame, baseFrames, layer.FrameCount), track.Loops, values, track.Weight(inputs));
 
             program.Evaluate(values, pose);
 
             if (solveHands)
             {
                 sources.Clear();
-                sources.Add(new(clipConstraints, channels, frame, false, 1f));
+                sources.Add(new(clipConstraints, channels, baseFrame, false, 1f));
                 foreach (var (layer, track, constraints) in layerChannels)
-                    sources.Add(new(constraints, layer, track.FrameFor(frame, baseFrames, layer.FrameCount), track.Loops, track.Weight(inputs)));
+                    sources.Add(new(constraints, layer, track.FrameFor(track.PlaysOnOutput ? frame : baseFrame, baseFrames, layer.FrameCount), track.Loops, track.Weight(inputs)));
 
                 HandIk.Apply(program, pose, sources, hands!.Points, hands.WeaponSocket);
             }
@@ -67,6 +69,22 @@ public static class RigRetarget
             for (int i = 0; i < program.BoneCount; i++)
                 SetFrame(result[i], frame, pose[i]);
         }
+
+        return result;
+    }
+
+    public static BoneAnimation[] NeutralPose(EntitySkeleton skeleton, EntityRuntimeRig rig)
+    {
+        RigProgram program = new(rig, skeleton);
+        var result = NewTracks(skeleton.BoneNodes, 1);
+
+        RigTransform[] values = new RigTransform[program.ControlCount];
+        RigTransform[] pose = new RigTransform[program.BoneCount];
+        program.CopyDefaults(values);
+        program.Evaluate(values, pose);
+
+        for (int i = 0; i < program.BoneCount; i++)
+            SetFrame(result[i], 0, pose[i]);
 
         return result;
     }
