@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -26,6 +27,7 @@ public partial class ActivityView : UserControl
             "Loading Dialogue UI",
             "Loading Directive UI",
             "Loading Music UI",
+            "Loading Cinematics UI",
         });
         MapControl.Visibility = Visibility.Hidden;
         _activity = null;
@@ -61,6 +63,13 @@ public partial class ActivityView : UserControl
                 MusicControl.LoadUI(_activity.FileHash);
             });
             MainWindow.Progress.CompleteStage();
+
+            var cinematics = _activity.EnumerateCinematics().ToList();
+            Dispatcher.Invoke(() =>
+            {
+                CinematicControl.LoadUI(cinematics);
+            });
+            MainWindow.Progress.CompleteStage();
         });
 
         MapControl.Visibility = Visibility.Visible;
@@ -70,6 +79,7 @@ public partial class ActivityView : UserControl
     {
         MapControl.Dispose();
         MapEntityControl.Dispose();
+        CinematicControl.Dispose();
         MusicControl.TagList.TagView.MusicControl.WemsControl.MusicPlayer.Dispose();
     }
 }

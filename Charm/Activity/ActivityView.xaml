@@ -25,6 +25,9 @@
             <TabItem x:Name="MusicTab" Header="MUSIC">
                 <local:ActivityMusicView x:Name="MusicControl" />
             </TabItem>
+            <TabItem x:Name="CinematicTab" Header="CINEMATICS">
+                <local:ActivityCinematicView x:Name="CinematicControl" />
+            </TabItem>
         </TabControl>
     </Grid>
 </UserControl>

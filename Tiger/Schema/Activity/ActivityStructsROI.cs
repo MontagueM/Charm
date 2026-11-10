@@ -57,16 +57,20 @@ public struct SUnkActivity_ROI
 {
     public long FileSize;
     public StringHash LocationName;  // these all have actual string hashes but have no string container given directly
+
     [SchemaField(0x18)]
     public uint Unk18;
     public StringHash Unk1C;
     public StringHash DestinationName;
     public StringHash Unk24;
     public LocalizedStrings LocalizedStrings;
+
     [SchemaField(0x30)]
     public StringPointer ActivityDevName;
+
     [SchemaField(0x48)]
     public DynamicArray<S8080060C> Unk48;
+
     [SchemaField(0x58)]
     public DynamicArray<S8080073F> Unk58; // Phases
 }

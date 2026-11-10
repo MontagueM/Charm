@@ -230,6 +230,8 @@ public partial class ActivityListView : UserControl
             return ActivityCategoryType.Patrols;
         if (activityName.EndsWith("_ls") || activityName.Contains("_ls_"))
             return ActivityCategoryType.LostSectors;
+        if (activityName.Contains(".cine_") || activityName.Contains("_cine_"))
+            return ActivityCategoryType.Cinematics;
 
         return ActivityCategoryType.All;
     }
@@ -459,6 +461,8 @@ public partial class ActivityListView : UserControl
         ExoticQuests,
         [Description("Lost Sectors")]
         LostSectors,
+        [Description("Cinematics")]
+        Cinematics,
 
         // Activity Specific
         Default,
@@ -483,6 +487,7 @@ public partial class ActivityListView : UserControl
             ActivityCategoryType.Story => Color.FromArgb(0xFF, 38, 68, 127),
             ActivityCategoryType.ExoticQuests => Color.FromArgb(0xFF, 191, 153, 65),
             ActivityCategoryType.LostSectors => Color.FromArgb(0xFF, 80, 73, 159),
+            ActivityCategoryType.Cinematics => Color.FromArgb(0xFF, 159, 90, 73),
             ActivityCategoryType.All => Color.FromArgb(0xFF, 100, 100, 100),
             _ => Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)
         };
@@ -520,6 +525,7 @@ public partial class ActivityListView : UserControl
                     ActivityCategoryType.Story => "quest",
                     ActivityCategoryType.ExoticQuests => "engram",
                     ActivityCategoryType.LostSectors => "lost-sector",
+                    ActivityCategoryType.Cinematics => "quest",
                     _ => null
                 };
 

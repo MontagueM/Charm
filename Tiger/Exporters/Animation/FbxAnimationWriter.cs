@@ -23,22 +23,37 @@ internal static class FbxAnimationWriter
             return;
         }
 
-        FbxAnimStack stack = FbxAnimStack.Create(scene, string.IsNullOrEmpty(animation.Name) ? "Animation" : animation.Name);
-        FbxAnimLayer layer = FbxAnimLayer.Create(scene, $"{animation.LayerType}");
+        FbxAnimLayer layer = CreateLayer(scene, string.IsNullOrEmpty(animation.Name) ? "Animation" : animation.Name, animation.LayerType, animation.FrameCount, animation.FrameRate);
+        WriteCurves(layer, skeletonNodes, animation, skipChannels);
+    }
+
+    internal static FbxAnimLayer CreateLayer(FbxScene scene, string name, LayerType layerType, int frameCount, double frameRate)
+    {
+        FbxAnimStack stack = FbxAnimStack.Create(scene, name);
+        FbxAnimLayer layer = FbxAnimLayer.Create(scene, $"{layerType}");
         stack.AddMember(layer);
         scene.SetCurrentAnimationStack(stack);
 
-        if (Math.Abs(animation.FrameRate - 30) < 1e-6)
+        if (Math.Abs(frameRate - 30) < 1e-6)
         {
             scene.GetGlobalSettings().SetTimeMode(FbxTime.EMode.eFrames30);
         }
         else
         {
             scene.GetGlobalSettings().SetTimeMode(FbxTime.EMode.eCustom);
-            scene.GetGlobalSettings().SetCustomFrameRate(animation.FrameRate);
+            scene.GetGlobalSettings().SetCustomFrameRate(frameRate);
         }
 
-        stack.SetLocalTimeSpan(new FbxTimeSpan(SecondsToTime(0), SecondsToTime((animation.FrameCount - 1) / animation.FrameRate)));
+        stack.SetLocalTimeSpan(new FbxTimeSpan(SecondsToTime(0), SecondsToTime((frameCount - 1) / frameRate)));
+        return layer;
+    }
+
+    internal static void WriteCurves(FbxAnimLayer layer, IReadOnlyList<FbxNode> skeletonNodes, FbxAnimationData animation, bool[,]? skipChannels = null, bool reduce = false)
+    {
+        if (skeletonNodes.Count != animation.Bones.Length)
+        {
+            throw new ArgumentException($"The skeleton has {skeletonNodes.Count} nodes but the animation has curves for {animation.Bones.Length} bones");
+        }
 
         string[] components = { FbxWrapperNative.FBXSDK_CURVENODE_COMPONENT_X, FbxWrapperNative.FBXSDK_CURVENODE_COMPONENT_Y, FbxWrapperNative.FBXSDK_CURVENODE_COMPONENT_Z };
         for (int i = 0; i < skeletonNodes.Count; i++)
@@ -51,7 +66,7 @@ internal static class FbxAnimationWriter
                     continue;
 
                 FbxProperty property = channel < 3 ? node.LclTranslation : channel < 6 ? node.LclRotation : node.LclScaling;
-                WriteChannel(property, layer, components[channel % 3], channels[channel], animation.FrameRate);
+                WriteChannel(property, layer, components[channel % 3], channels[channel], animation.FrameRate, reduce ? Tolerances[channel] : 0);
             }
         }
     }
@@ -106,22 +121,86 @@ internal static class FbxAnimationWriter
         return time;
     }
 
-    private static void WriteChannel(FbxProperty property, FbxAnimLayer layer, string channel, float[] values, double frameRate)
+    private static void WriteChannel(FbxProperty property, FbxAnimLayer layer, string channel, float[] values, double frameRate, float reduceTolerance = 0)
     {
         FbxAnimCurve curve = property.GetCurve(layer, channel, true);
         if (curve == null)
             throw new InvalidOperationException($"Couldnt create an animation curve for channel {channel}, animation layer is not part of the scene.");
 
-        int keyCount = IsConstant(values) ? 1 : values.Length;
+        WriteKeys(curve, values, frameRate, reduceTolerance);
+    }
+
+    internal static void WriteScalar(FbxProperty property, FbxAnimLayer layer, float[] values, double frameRate, float reduceTolerance = 0)
+    {
+        FbxAnimCurve curve = property.GetCurve(layer, true);
+        if (curve == null)
+            throw new InvalidOperationException("Couldnt create an animation curve, animation layer is not part of the scene.");
+
+        WriteKeys(curve, values, frameRate, reduceTolerance);
+    }
+
+    private static void WriteKeys(FbxAnimCurve curve, float[] values, double frameRate, float reduceTolerance)
+    {
+        int[]? frames = null;
+        if (reduceTolerance > 0 && values.Length > 2 && !IsConstant(values))
+            frames = ReduceKeys(values, reduceTolerance);
+
+        int keyCount = frames?.Length ?? (IsConstant(values) ? 1 : values.Length);
 
         curve.KeyModifyBegin();
-        for (int frame = 0; frame < keyCount; frame++)
+        for (int i = 0; i < keyCount; i++)
         {
+            int frame = frames != null ? frames[i] : i;
             int index = curve.KeyAdd(SecondsToTime(frame / frameRate));
             curve.KeySetValue(index, values[frame]);
             curve.KeySetInterpolation(index, FbxAnimCurveDef.EInterpolationType.eInterpolationLinear);
         }
         curve.KeyModifyEnd();
+    }
+
+    /// <summary>Ramer-Douglas-Peucker on (frame, value), the frames that need a key so linear interpolation never gets further than the tolerance from the real value</summary>
+    private static int[] ReduceKeys(float[] values, float tolerance)
+    {
+        bool[] keep = new bool[values.Length];
+        keep[0] = keep[^1] = true;
+
+        var pending = new Stack<(int First, int Last)>();
+        pending.Push((0, values.Length - 1));
+        while (pending.Count > 0)
+        {
+            (int first, int last) = pending.Pop();
+            if (last - first < 2)
+                continue;
+
+            float worst = 0;
+            int worstFrame = -1;
+            for (int frame = first + 1; frame < last; frame++)
+            {
+                float t = (float)(frame - first) / (last - first);
+                float error = MathF.Abs(values[first] + (values[last] - values[first]) * t - values[frame]);
+                if (error > worst)
+                {
+                    worst = error;
+                    worstFrame = frame;
+                }
+            }
+
+            if (worstFrame == -1 || worst <= tolerance)
+                continue;
+
+            keep[worstFrame] = true;
+            pending.Push((first, worstFrame));
+            pending.Push((worstFrame, last));
+        }
+
+        List<int> frames = new();
+        for (int frame = 0; frame < keep.Length; frame++)
+        {
+            if (keep[frame])
+                frames.Add(frame);
+        }
+
+        return frames.ToArray();
     }
 
     private static bool IsConstant(float[] values)

@@ -373,6 +373,19 @@ public class Entity : Tag<SEntity>
     }
     public S8080263C? GetAnimationGraph() => FindComponentData<S8080263C>();
 
+    public Tiger.Schema.Activity.S80805FB7? GetCinematic() => FindComponentData<Tiger.Schema.Activity.S80805FB7>();
+
+    public Entity EnsureLoaded()
+    {
+        lock (_lock)
+        {
+            if (!_loaded)
+                Load();
+        }
+
+        return this;
+    }
+
     public List<Entity> GetEntityChildren()
     {
         lock (_lock)

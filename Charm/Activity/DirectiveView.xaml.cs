@@ -88,8 +88,13 @@ public partial class DirectiveView : UserControl
                 Tag<S808008F0> c = FileResourcer.Get().GetSchemaTag<S808008F0>(b.Unk34.Hash);
                 Tag<SF0088080_Child> c1 = FileResourcer.Get().GetSchemaTag<SF0088080_Child>(c.TagData.Unk1C);
                 List<S808040D3> c2 = c1.TagData.Unk08;
-                c2.AddRange(c1.TagData.Unk18);
-                c2.AddRange(c1.TagData.Unk28);
+
+                if (c1.TagData.Unk18 is not null && c1.TagData.Unk18.Count != 0)
+                    c2.AddRange(c1.TagData.Unk18);
+                if (c1.TagData.Unk28 is not null && c1.TagData.Unk28.Count != 0)
+                    c2.AddRange(c1.TagData.Unk28);
+
+
                 foreach (S808040D3 d in c2)
                 {
                     Tag<S8080076E> d1 = FileResourcer.Get().GetSchemaTag<S8080076E>(d.Unk00);

@@ -74,11 +74,20 @@ public struct SSequenceNodeBase
     public short Unk04;
     public short ParentIndex;
 
-    [SchemaField(0x10)]
+    [SchemaField(0x10, TigerStrategy.DESTINY1_RISE_OF_IRON)]
+    [SchemaField(0x20, TigerStrategy.DESTINY2_SHADOWKEEP_2601)]
+    [SchemaField(0x10, TigerStrategy.DESTINY2_BEYONDLIGHT_3402)]
     public float StartTime;
 
-    [SchemaField(0x18)]
+    [SchemaField(0x18, TigerStrategy.DESTINY1_RISE_OF_IRON)]
+    [SchemaField(0x28, TigerStrategy.DESTINY2_SHADOWKEEP_2601)]
+    [SchemaField(0x18, TigerStrategy.DESTINY2_BEYONDLIGHT_3402)]
     public float Duration;
+
+    [SchemaField(0x1C, TigerStrategy.DESTINY1_RISE_OF_IRON)]
+    [SchemaField(0x30, TigerStrategy.DESTINY2_SHADOWKEEP_2601)]
+    [SchemaField(0x1C, TigerStrategy.DESTINY2_BEYONDLIGHT_3402)]
+    public byte Kind; // what the node is?
 }
 
 [SchemaStruct(TigerStrategy.DESTINY1_RISE_OF_IRON, 0x80801F00, 0x54)] //001F8080

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Arithmic;
 using Tiger.Schema.Entity;
 
 namespace Tiger.Schema.Activity
@@ -25,6 +26,15 @@ namespace Tiger.Schema.Activity
         public string DestinationName { get; }
         public IEnumerable<Bubble> EnumerateBubbles();
         public IEnumerable<ActivityEntities> EnumerateActivityEntities(FileHash UnkActivity = null);
+        public IEnumerable<CinematicReference> EnumerateCinematics() => Enumerable.Empty<CinematicReference>();
+    }
+
+    public struct CinematicReference
+    {
+        public string Name;
+        public string BubbleName;
+        public string Destination;
+        public FileHash Entity;
     }
 
     public struct ActivityEntity
@@ -115,6 +125,131 @@ namespace Tiger.Schema.Activity.DESTINY1_RISE_OF_IRON
             }
         }
 
+        // SUnkActivity_ROI.Unk48 -> Unk08 -> Unk34 -> Unk1C -> Unk08/Unk18/Unk28 -> Unk00 -> Unk30 -> datatable -> Entity -> component 0x18 S80805FB7 (808028A1)
+        public IEnumerable<CinematicReference> EnumerateCinematics()
+        {
+            string activityName = PackageResourcer.Get().GetActivityName(Hash);
+            if (!activityName.Contains(':'))
+                return Enumerable.Empty<CinematicReference>();
+
+            string devName = activityName.Split(':')[1];
+            List<CinematicReference> all = new();
+            HashSet<FileHash> seenTables = new();
+            HashSet<FileHash> seenEntities = new();
+
+            foreach (KeyValuePair<FileHash, TagClassHash> activity in PackageResourcer.Get().GetD1Activities())
+            {
+                if (activity.Value != 0x80800616)
+                    continue;
+
+                try
+                {
+                    Tag<SUnkActivity_ROI> unkActivity = FileResourcer.Get().GetSchemaTag<SUnkActivity_ROI>(activity.Key);
+                    if (!unkActivity.TagData.ActivityDevName.Value.Contains(devName))
+                        continue;
+
+                    string name = PackageResourcer.Get().TryGetNamedTagName(activity.Key, out string unkName) ? unkName : devName;
+                    foreach (var entry in unkActivity.TagData.Unk48)
+                    {
+                        foreach (var phase in entry.Unk08)
+                        {
+                            if (phase.Unk34 is null)
+                                continue;
+
+                            foreach (var table in GetDataTables(phase.Unk34.Hash))
+                            {
+                                if (!seenTables.Add(table))
+                                    continue;
+
+                                foreach (var dataEntry in FileResourcer.Get().GetSchemaTag<SMapDataTable>(table).TagData.DataEntries)
+                                {
+                                    var entityHash = dataEntry.Entity.Hash;
+                                    if (entityHash.IsInvalid() || !seenEntities.Add(entityHash))
+                                        continue;
+
+                                    if (!IsCinematicEntity(entityHash))
+                                        continue;
+
+                                    all.Add(new CinematicReference
+                                    {
+                                        Name = name.Split(":")[0],
+                                        BubbleName = GlobalStrings.Get().GetString(phase.UnkName1),
+                                        Destination = DestinationName,
+                                        Entity = entityHash
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+                catch (Exception e)
+                {
+                    Log.Warning($"Couldnt read the cinematics of activity {activity.Key}: {e.Message}");
+                }
+            }
+
+            // the same activity can hold more than one
+            foreach (var group in all.GroupBy(x => x.Name).Where(x => x.Count() > 1).ToList())
+            {
+                int number = 1;
+                foreach (CinematicReference same in group.ToList())
+                {
+                    int index = all.IndexOf(same);
+                    CinematicReference reference = all[index];
+                    reference.Name = $"{reference.Name}_{number++}";
+                    all[index] = reference;
+                }
+            }
+
+            return all;
+        }
+
+        private static List<FileHash> GetDataTables(FileHash hash)
+        {
+            List<FileHash> tables = new();
+            Tag<S808008F0> entry = FileResourcer.Get().GetSchemaTag<S808008F0>(hash);
+            Tag<SF0088080_Child> entry2 = FileResourcer.Get().GetSchemaTag<SF0088080_Child>(entry.TagData.Unk1C);
+
+            List<S808040D3> entries = new(entry2.TagData.Unk08);
+            if (entry2.TagData.Unk18 is not null)
+                entries.AddRange(entry2.TagData.Unk18);
+            if (entry2.TagData.Unk28 is not null)
+                entries.AddRange(entry2.TagData.Unk28);
+
+            foreach (var resource in entries)
+            {
+                Tag<S8080076E> unk00 = FileResourcer.Get().GetSchemaTag<S8080076E>(resource.Unk00);
+                foreach (var a in unk00.TagData.Unk30)
+                {
+                    if (a.Unk10 is not null && a.Unk10.TagData.DataEntries.Count > 0)
+                        tables.Add(a.Unk10.Hash);
+                }
+            }
+
+            return tables;
+        }
+
+        private static bool IsCinematicEntity(FileHash entityHash)
+        {
+            try
+            {
+                // only the tag, loading the whole entity would fully parse every entry
+                Tag<Entity.SEntity> entity = FileResourcer.Get().GetSchemaTag<Entity.SEntity>(entityHash);
+                foreach (FileHash component in entity.TagData.EntityComponents.Select(entity.GetReader(), r => r.Resource))
+                {
+                    EntityComponent resource = FileResourcer.Get().GetFile<EntityComponent>(component);
+                    if (resource.TagData.Unk18.ResourceClassHash == 0x808028A1)
+                        return true;
+                }
+            }
+            catch
+            {
+                // not an entity we can read, so not a cinematic
+            }
+
+            return false;
+        }
+
         private List<FileHash> CollapseResourceParent(FileHash hash)
         {
             ConcurrentBag<FileHash> items = new();
@@ -122,8 +257,11 @@ namespace Tiger.Schema.Activity.DESTINY1_RISE_OF_IRON
             Tag<S808008F0> entry = FileResourcer.Get().GetSchemaTag<S808008F0>(hash);
             Tag<SF0088080_Child> entry2 = FileResourcer.Get().GetSchemaTag<SF0088080_Child>(entry.TagData.Unk1C);
             DynamicArray<S808040D3> entries = entry2.TagData.Unk08;
-            entries.AddRange(entry2.TagData.Unk18);
-            entries.AddRange(entry2.TagData.Unk28);
+
+            if (entry2.TagData.Unk18 is not null && entry2.TagData.Unk18.Count != 0)
+                entries.AddRange(entry2.TagData.Unk18);
+            if (entry2.TagData.Unk28 is not null && entry2.TagData.Unk28.Count != 0)
+                entries.AddRange(entry2.TagData.Unk28);
 
             foreach (S808040D3 resource in entries)
             {
@@ -153,7 +291,7 @@ namespace Tiger.Schema.Activity.DESTINY1_RISE_OF_IRON
             return items.ToList();
         }
     }
-} // I wonder what this is for
+}
 
 namespace Tiger.Schema.Activity.DESTINY2_SHADOWKEEP_2601
 {
@@ -246,8 +384,11 @@ namespace Tiger.Schema.Activity.DESTINY2_SHADOWKEEP_2601
                 return items.ToList();
 
             List<S80809260> tables = tag.TagData.Unk14.TagData.Unk08;
-            tables.AddRange(tag.TagData.Unk14.TagData.Unk18);
-            tables.AddRange(tag.TagData.Unk14.TagData.Unk28);
+            if (tag.TagData.Unk14.TagData.Unk18 != null && tag.TagData.Unk14.TagData.Unk18.Count != 0)
+                tables.AddRange(tag.TagData.Unk14.TagData.Unk18);
+
+            if (tag.TagData.Unk14.TagData.Unk28 != null && tag.TagData.Unk14.TagData.Unk28.Count != 0)
+                tables.AddRange(tag.TagData.Unk14.TagData.Unk28);
 
             foreach (S80809260 resource in tables)
             {
@@ -268,6 +409,92 @@ namespace Tiger.Schema.Activity.DESTINY2_SHADOWKEEP_2601
                 }
             }
             return items.ToList();
+        }
+
+        // SUnkActivity_SK.Unk50 -> Unk08 -> Unk44 -> Unk14 -> Unk08/Unk18/Unk28 -> Unk00 -> Unk38 -> Unk08 -> DataTable -> Entity -> component 0x18 S80805FB7 (80806647)
+        public IEnumerable<CinematicReference> EnumerateCinematics()
+        {
+            string activityName = PackageResourcer.Get().GetActivityName(Hash);
+            if (!activityName.Contains(':'))
+                return Enumerable.Empty<CinematicReference>();
+
+            string devName = activityName.Split(':')[1];
+            List<CinematicReference> all = new();
+            HashSet<FileHash> seenTables = new();
+            HashSet<FileHash> seenEntities = new();
+
+            foreach (FileHash val in PackageResourcer.Get().GetAllHashes<SUnkActivity_SK>())
+            {
+                try
+                {
+                    Tag<SUnkActivity_SK> unkActivity = FileResourcer.Get().GetSchemaTag<SUnkActivity_SK>(val);
+                    if (!unkActivity.TagData.ActivityDevName.Value.Contains(devName))
+                        continue;
+
+                    foreach (var entities in EnumerateActivityEntities(val))
+                    {
+                        string name = PackageResourcer.Get().TryGetNamedTagName(val, out string unkName) ? unkName : devName;
+
+                        foreach (var table in entities.DataTables)
+                        {
+                            if (!seenTables.Add(table))
+                                continue;
+
+                            foreach (SMapDataEntry entry in FileResourcer.Get().GetSchemaTag<SMapDataTable>(table).TagData.DataEntries)
+                            {
+                                FileHash entityHash = entry.Entity.Hash;
+                                if (entityHash.IsInvalid() || !seenEntities.Add(entityHash))
+                                    continue;
+
+                                if (!IsCinematicEntity(entityHash))
+                                    continue;
+
+                                all.Add(new CinematicReference
+                                {
+                                    Name = name.Split(":")[0],
+                                    BubbleName = entities.BubbleName,
+                                    Destination = DestinationName,
+                                    Entity = entityHash
+                                });
+                            }
+                        }
+                    }
+                }
+                catch (Exception e)
+                {
+                    Log.Warning($"Couldnt read the cinematics of activity {val}: {e.Message}");
+                }
+            }
+
+            // the same activity can hold more than one
+            foreach (var group in all.GroupBy(x => x.Name).Where(x => x.Count() > 1).ToList())
+            {
+                int number = 1;
+                foreach (CinematicReference same in group.ToList())
+                {
+                    int index = all.IndexOf(same);
+                    CinematicReference reference = all[index];
+                    reference.Name = $"{reference.Name}_{number++}";
+                    all[index] = reference;
+                }
+            }
+
+            return all;
+        }
+
+        private static bool IsCinematicEntity(FileHash entityHash)
+        {
+            // loading the whole entity would fully parse every entry
+            Tag<Entity.SEntity> entity = FileResourcer.Get().GetSchemaTag<Entity.SEntity>(entityHash);
+            using TigerReader reader = entity.GetReader();
+            foreach (var component in entity.TagData.EntityComponents.Select(reader, r => r.Resource))
+            {
+                EntityComponent resource = FileResourcer.Get().GetFile<EntityComponent>(component);
+                if (resource.TagData.Unk18.ResourceClassHash == 0x80806647)
+                    return true;
+            }
+
+            return false;
         }
 
         public List<FileHash> GetActivityDialogueTables(FileHash UnkActivity)
@@ -494,6 +721,77 @@ namespace Tiger.Schema.Activity.DESTINY2_BEYONDLIGHT_3402 // BL + all the way to
             }
 
             return items.ToList();
+        }
+
+        /// <summary>
+        /// Activity.Unk40 -> Unk38 -> UnkEntityReference -> Unk18 -> EntityComponents -> component 0x18 S8080460C -> CinematicEntity
+        /// </summary>
+        public IEnumerable<CinematicReference> EnumerateCinematics()
+        {
+            Strings.LocalizedStrings? stringContainer = FileResourcer.Get().GetSchemaTag<S80808E8B>(_tag.Destination).TagData.StringContainer; ;
+            string? devName = PackageResourcer.Get().TryGetNamedTagName(Hash, out string activityName) && !string.IsNullOrWhiteSpace(activityName)
+                ? activityName.Split('.').Last()
+                : null;
+
+            List<CinematicReference> all = new();
+            HashSet<uint> seen = new();
+            foreach (var phase in _tag.Unk40)
+            {
+                foreach (var bubble in phase.Unk38)
+                {
+                    if (bubble.UnkEntityReference is null)
+                        continue;
+
+                    string bubbleName = stringContainer is null ? bubble.BubbleName : stringContainer.GetStringFromHash(bubble.BubbleName);
+
+                    List<CinematicReference> found = new();
+                    try
+                    {
+                        Tag<S80808EBE> components = FileResourcer.Get().GetSchemaTag<S80808EBE>(bubble.UnkEntityReference.TagData.Unk18.Hash);
+                        foreach (var resource in components.TagData.EntityComponents)
+                        {
+                            EntityComponent? component = resource.EntityComponentParent?.TagData.EntityComponent;
+                            if (component is null)
+                                continue;
+
+                            using TigerReader reader = component.GetReader();
+                            if (component.TagData.Unk18.GetValue(reader) is not S8080460C cinematic || cinematic.CinematicEntity is null)
+                                continue;
+
+                            if (cinematic.CinematicEntity.Hash.IsInvalid() || !seen.Add(cinematic.CinematicEntity.Hash))
+                                continue;
+
+                            string destination = GlobalStrings.Get().GetString(cinematic.Destination);
+
+                            found.Add(new CinematicReference
+                            {
+                                Name = devName ?? (destination == cinematic.Destination.ToString() ? bubbleName : destination),
+                                BubbleName = bubbleName,
+                                Destination = destination,
+                                Entity = cinematic.CinematicEntity.Hash
+                            });
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        Log.Warning($"Couldnt read the cinematics of bubble {bubbleName}: {e.Message}");
+                    }
+
+                    all.AddRange(found);
+                }
+            }
+
+            if (devName is not null && all.Count > 1)
+            {
+                for (int i = 0; i < all.Count; i++)
+                {
+                    CinematicReference reference = all[i];
+                    reference.Name = $"{devName}_{i + 1}";
+                    all[i] = reference;
+                }
+            }
+
+            return all;
         }
 
         private Dictionary<ulong, ActivityEntity> GetWorldIDs(FileHash hash)

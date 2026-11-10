@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Windows.Media.Imaging;
 using Arithmic;
 using Tiger;
+using Tiger.Schema.Activity;
 using Tiger.Schema.Entity;
 using Tiger.Schema.Investment;
 
@@ -24,6 +25,12 @@ public interface IRenderer
     void LoadEntity(Entity entity, Dictionary<uint, uint>? state = null);
     void LoadInvestmentItem(InventoryItem item);
     void LoadInvestmentItems(IEnumerable<InventoryItem> items);
+
+    void LoadCinematic(Cinematic cinematic);
+    bool CinematicPlaying { get; set; }
+
+    double CinematicTime { get; set; }
+    double CinematicDuration { get; }
     void RequestThumbnail(FileHash hash, TfxFeatureRenderer type, CancellationToken token, Action<BitmapSource> onComplete, Dictionary<uint, uint>? state = null);
 
     private static readonly object _lock = new();

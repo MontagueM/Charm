@@ -56,9 +56,9 @@ public struct SAnimationClip
     [SchemaField(0x10, TigerStrategy.DESTINY1_RISE_OF_IRON)]
     public ResourcePointer StaticBoneData; // 408B8080
     public ResourcePointer AnimatedBoneData; // 438B8080 compressed, 428B8080 uncompressed
+    public ResourcePointer ExtraTracks;
 
     // currently unused, idk what they're used for, no point in loading
-    //public ResourcePointer Unk20; // 4C8B8080, 4B8B8080
     //public ResourcePointer Unk28; // 488B8080, ??
 
     [SchemaField(0x30, TigerStrategy.DESTINY1_RISE_OF_IRON)]

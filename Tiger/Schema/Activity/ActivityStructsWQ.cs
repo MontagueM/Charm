@@ -149,7 +149,7 @@ public struct S80808E89
     public long Unk08;
     public ResourcePointer Unk10;  // 46938080 has dialogue table, 45938080 unk, 19978080 unk
     [SchemaField(0x18)]
-    public Tag Unk18;  // S80808E89 entity script stuff
+    public Tag Unk18;  // S80808EBE
 }
 
 [SchemaStruct(TigerStrategy.DESTINY2_BEYONDLIGHT_3402, 0x80809346, 0x58)]//46938080

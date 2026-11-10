@@ -205,6 +205,53 @@ public class EntityAnimations : EntityComponent
         return QueryRows(weaponTag, out resource);
     }
 
+
+    public Animation.Animation? GetNamedRowClip(uint name) => GetRowClip(row => row.Unk10.Hash32 == name);
+
+    public Animation.Animation? GetRowClip(int index) => GetRowClip(null, index);
+
+    public Animation.Animation? GetAnimatedRowClip(int index)
+    {
+        Animation.Animation? clip = GetRowClip(index);
+        if (clip is null || HasAnimatedBones(clip))
+            return clip;
+
+        for (int i = 63; i > index; i--)
+        {
+            if (GetRowClip(i) is { } other && HasAnimatedBones(other))
+                return other;
+        }
+
+        return clip;
+    }
+
+    private static bool HasAnimatedBones(Animation.Animation clip)
+    {
+        clip.LoadAnimation();
+        return clip.TagData.AnimatedBoneData is { } bones && bones.ResourceClassHash != TigerHash.InvalidHash32;
+    }
+
+    private Animation.Animation? GetRowClip(Func<S80808BDE, bool>? match, int index = -1)
+    {
+        if (Hash == FileHash.InvalidHash32 || GetUnk18() is not S808025F8 resource || resource.Container is null)
+            return null;
+
+        var container = resource.Container.TagData;
+        for (int i = 0; i < container.Clips2.Count; i++)
+        {
+            var row = container.Clips2[i];
+            if (match is null ? i != index : !match(row))
+                continue;
+
+            if (row.Animation is not null)
+                return row.Animation;
+
+            return row.Unk18 >= 0 && row.Unk18 < container.Clips.Count ? container.Clips[row.Unk18].Animation : null;
+        }
+
+        return null;
+    }
+
     public Dictionary<FileHash, List<string>>? GetEntityAnimations()
     {
         var rows = QueryRows(null, out S808025F8 resource);

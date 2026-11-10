@@ -275,6 +275,45 @@ public class Animation : Tag<SAnimationClip>
             bone.Scales[frame].X);
     }
 
+    public CameraTracks? TryReadCamera()
+    {
+        try
+        {
+            using TigerReader reader = GetReader();
+            if (_tag.ExtraTracks is null || _tag.ExtraTracks.GetValue(reader) is not S80808B4C block || block.Unk10.Count == 0)
+                return null;
+
+            int frames = Math.Max(block.FrameCount, 1);
+            var descriptors = block.Unk10.Select(x => x.Unk00).ToList();
+            var animated = Enumerable.Range(0, descriptors.Count).Where(x => (descriptors[x] & 0x4000) != 0).ToList();
+
+            float[][] channels = new float[descriptors.Count][];
+            for (int c = 0; c < channels.Length; c++)
+            {
+                float minimum = c < block.Unk40.Count ? block.Unk40[c].Value : 0f;
+                float extent = c < block.Unk30.Count ? block.Unk30[c].Value : 0f;
+
+                int stream = animated.IndexOf(c);
+                if (stream < 0 || block.Unk20.Count < frames * animated.Count)
+                {
+                    channels[c] = new[] { minimum };
+                    continue;
+                }
+
+                channels[c] = new float[frames];
+                for (int f = 0; f < frames; f++)
+                    channels[c][f] = block.Unk20[stream * frames + f].Value / 65535f * extent + minimum;
+            }
+
+            return new CameraTracks { FrameCount = frames, Channels = channels };
+        }
+        catch (Exception e)
+        {
+            Log.Warning($"Couldnt read the camera tracks of {Hash}: {e.Message}");
+            return null;
+        }
+    }
+
     public HandConstraintTracks? TryReadHandConstraints()
     {
         try
@@ -407,3 +446,22 @@ public class ControlMaps
     public ushort[] AnimatedTranslation = Array.Empty<ushort>();
 }
 
+public class CameraTracks
+{
+    public int FrameCount;
+    public float[][] Channels = Array.Empty<float[]>();
+
+    public float? FocalLength(int frame) => Sample(0, frame);
+    public float? SharpNear(int frame) => Sample(4, frame);
+    public float? SharpFar(int frame) => Sample(5, frame);
+    public float? NearBlurAmount(int frame) => Sample(7, frame);
+    public float? FarBlurAmount(int frame) => Sample(8, frame);
+
+    private float? Sample(int channel, int frame)
+    {
+        if (channel >= Channels.Length || Channels[channel].Length == 0)
+            return null;
+
+        return Channels[channel][Math.Clamp(frame, 0, Channels[channel].Length - 1)];
+    }
+}

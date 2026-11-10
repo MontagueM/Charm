@@ -2,6 +2,7 @@
 using Arithmic;
 using Internal.Fbx;
 using Tiger.Schema;
+using Tiger.Schema.Activity;
 using Tiger.Schema.Animation;
 using Tiger.Schema.Entity;
 
@@ -78,6 +79,15 @@ public class FbxExporter : AbstractExporter
             if (weaponAnimations)
                 ExportFirstPersonRig(scene, Path.Join(outputDirectory, $"{scene.Name}_FirstPerson"));
 
+            return;
+        }
+
+        if (scene.Type == ExportType.Cinematic)
+        {
+            if (args.AggregateOutput)
+                outputDirectory = args.OutputDirectory;
+
+            ExportCinematic(scene, Path.Join(outputDirectory, scene.Name));
             return;
         }
 
@@ -249,7 +259,7 @@ public class FbxExporter : AbstractExporter
         ExportScene(rigScene, outputPath);
     }
 
-    private void AddEntity(FbxScene fbxScene, ExporterEntity entity, ExporterScene scene, List<FbxNode>? overrideSkele = null, int boneOffset = 0, Mat4[]? toRigBind = null)
+    private List<FbxNode> AddEntity(FbxScene fbxScene, ExporterEntity entity, ExporterScene scene, List<FbxNode>? overrideSkele = null, int boneOffset = 0, Mat4[]? toRigBind = null)
     {
         List<FbxNode> skeletonNodes;
         if (overrideSkele != null)
@@ -300,7 +310,193 @@ public class FbxExporter : AbstractExporter
             if (animEntity != null)
                 AddAnimations(fbxScene, animEntity, skeletonNodes, scene.UseAnimationSelection);
         }
+
+        return skeletonNodes;
     }
+
+    #region Cinematics
+
+    private void ExportCinematic(ExporterScene scene, string outputPath)
+    {
+        CinematicExportData data = scene.Cinematic!;
+        FbxScene cinematicScene = FbxScene.Create(_manager, scene.Name);
+
+        FbxAnimLayer layer = FbxAnimationWriter.CreateLayer(cinematicScene, scene.Name, LayerType.Base, data.TotalFrames, Cinematic.FrameRate);
+        foreach (ExporterEntity entity in scene.Entities)
+        {
+            try
+            {
+                var skeletonNodes = AddEntity(cinematicScene, entity, scene);
+                if (skeletonNodes.Count == 0)
+                    continue;
+
+                AddCinematicAnimation(layer, entity, skeletonNodes, data);
+                if (entity.ActorHash == CinematicExportData.CameraKey)
+                    AddCinematicCamera(layer, skeletonNodes, data);
+            }
+            catch (Exception e)
+            {
+#if DEBUG
+                throw;
+#endif
+                Log.Error($"Couldnt add cinematic actor {entity.ActorHash:X8} to the fbx: {e}");
+            }
+        }
+
+        ExportScene(cinematicScene, outputPath);
+    }
+
+    private void AddCinematicAnimation(FbxAnimLayer layer, ExporterEntity actor, List<FbxNode> skeletonNodes, CinematicExportData data)
+    {
+        Entity? model = actor.Entity;
+        if (model?.Skeleton == null || !data.Placements.TryGetValue(actor.ActorHash, out List<CinematicClipPlacement>? placements) || placements.Count == 0)
+            return;
+
+        var bones = model.Skeleton.BoneNodes;
+        if (bones.Count != skeletonNodes.Count || skeletonNodes.Any(x => !_restValues.ContainsKey(x)))
+        {
+            Log.Error($"Cinematic actor {actor.ActorHash:X8} has {bones.Count} bones but {skeletonNodes.Count} fbx nodes");
+            return;
+        }
+
+        Dictionary<EntityRuntimeRig, RigProgram> programs = new();
+        int total = data.TotalFrames;
+
+        var timeline = new FbxAnimationData { Name = actor.ActorHash.ToString("X8"), FrameCount = total, FrameRate = Cinematic.FrameRate, LayerType = LayerType.Base, Bones = new FbxBoneCurves[bones.Count] };
+        for (int b = 0; b < bones.Count; b++)
+        {
+            float[] rest = _restValues[skeletonNodes[b]];
+            timeline.Bones[b] = new FbxBoneCurves
+            {
+                BoneHash = bones[b].Hash.Hash32,
+                TranslationX = Filled(total, rest[0]),
+                TranslationY = Filled(total, rest[1]),
+                TranslationZ = Filled(total, rest[2]),
+                RotationX = Filled(total, rest[3]),
+                RotationY = Filled(total, rest[4]),
+                RotationZ = Filled(total, rest[5]),
+                ScaleX = Filled(total, rest[6]),
+                ScaleY = Filled(total, rest[7]),
+                ScaleZ = Filled(total, rest[8]),
+            };
+        }
+
+        bool[] covered = new bool[total];
+        foreach (var placement in placements.OrderBy(x => x.StartFrame))
+        {
+            var clip = placement.Clip;
+            try
+            {
+                EntityRuntimeRig? rig = placement.Rig ?? model.RuntimeRig;
+                if (rig == null)
+                {
+                    Log.Warning($"Cinematic actor {actor.ActorHash:X8} has no rig to play clip {clip.Hash} on");
+                    continue;
+                }
+
+                clip.LoadAnimation();
+                if (!programs.TryGetValue(rig, out RigProgram? program))
+                    programs[rig] = program = new RigProgram(rig, model.Skeleton);
+
+                if (program.CompatibleControlCount(clip.TagData.RigComponents) == 0)
+                {
+                    Log.Warning($"Clip {clip.Hash} doesnt play on the rig of cinematic actor {actor.ActorHash:X8}");
+                    continue;
+                }
+
+                FbxAnimationData clipData = clip.EvaluateForFbx(rig, model.Skeleton, clip.Hash.ToString(), clip.LayerType);
+                CopyCinematicClip(timeline, clipData, placement, covered);
+            }
+            catch (Exception e)
+            {
+#if DEBUG
+                throw;
+#endif
+                Log.Error($"Skipping clip {clip.Hash} of cinematic actor {actor.ActorHash:X8}: {e.Message}");
+            }
+        }
+
+        if (actor.ActorHash != CinematicExportData.CameraKey && covered.Any(x => x) && covered.Any(x => !x))
+        {
+            for (int b = 0; b < bones.Count; b++)
+            {
+                if (bones[b].ParentNodeIndex != -1)
+                    continue;
+
+                for (int f = 0; f < total; f++)
+                {
+                    if (covered[f])
+                        continue;
+
+                    timeline.Bones[b].ScaleX[f] = timeline.Bones[b].ScaleY[f] = timeline.Bones[b].ScaleZ[f] = 0;
+                }
+            }
+        }
+
+        FbxAnimationWriter.WriteCurves(layer, skeletonNodes, timeline, reduce: true);
+    }
+
+    private static float[] Filled(int count, float value)
+    {
+        float[] values = new float[count];
+        Array.Fill(values, value);
+        return values;
+    }
+
+    private static float[][] CurveChannels(FbxBoneCurves c) => new[]
+    {
+        c.TranslationX, c.TranslationY, c.TranslationZ,
+        c.RotationX, c.RotationY, c.RotationZ,
+        c.ScaleX, c.ScaleY, c.ScaleZ
+    };
+
+    private static void CopyCinematicClip(FbxAnimationData timeline, FbxAnimationData clip, CinematicClipPlacement placement, bool[] covered)
+    {
+        int frames = Math.Min(placement.FrameCount, timeline.FrameCount - placement.StartFrame);
+        if (frames <= 0 || clip.FrameCount <= 0)
+            return;
+
+        for (int b = 0; b < timeline.Bones.Length; b++)
+        {
+            float[][] to = CurveChannels(timeline.Bones[b]);
+            float[][] from = CurveChannels(clip.Bones[b]);
+
+            for (int channel = 0; channel < to.Length; channel++)
+            {
+                float shift = 0;
+                if (channel is >= 3 and < 6 && placement.StartFrame > 0)
+                    shift = 360f * MathF.Round((to[channel][placement.StartFrame - 1] - from[channel][Math.Min(placement.ClipStartFrame, clip.FrameCount - 1)]) / 360f);
+
+                for (int f = 0; f < frames; f++)
+                    to[channel][placement.StartFrame + f] = from[channel][Math.Min(placement.ClipStartFrame + f, clip.FrameCount - 1)] + shift;
+            }
+        }
+
+        for (int f = 0; f < frames; f++)
+            covered[placement.StartFrame + f] = true;
+    }
+
+    private void AddCinematicCamera(FbxAnimLayer layer, List<FbxNode> cameraSkeleton, CinematicExportData data)
+    {
+        double _defaultFocalLength = 35;
+
+        float[] focal = data.FocalLength.Length == data.TotalFrames ? data.FocalLength : Enumerable.Repeat((float)_defaultFocalLength, data.TotalFrames).ToArray();
+
+        var camera = FbxCamera.Create(_manager, "Camera");
+        camera.SetApertureWidth(CinematicExporter.SensorWidth / 25.4); // in inches
+        camera.SetApertureHeight(CinematicExporter.SensorHeight / 25.4);
+        camera.FocalLength.Set(focal[0]);
+
+        // todo? which bone the camera is on? using last atm
+        var node = FbxNode.Create(_manager, "Camera");
+        node.SetNodeAttribute(camera);
+        cameraSkeleton[^1].AddChild(node);
+
+        if (focal.Min() != focal.Max())
+            FbxAnimationWriter.WriteScalar(camera.FocalLength, layer, focal, Cinematic.FrameRate, 0.01f);
+    }
+
+    #endregion
 
     private void AddAnimations(FbxScene fbxScene, Entity entity, List<FbxNode> overrideSkele, bool useSelection, TigerHash? weaponTag = null, EntitySkeleton? weaponSkeleton = null, string animPrefix = "",
         IReadOnlyList<S808081A9>? weaponPoints = null, EntitySkeleton? pointsSkeleton = null)

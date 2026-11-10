@@ -108,7 +108,7 @@ public struct S8080924F
 
     [SchemaField(0x40)]
     public StringHash UnkName1;
-    public Tag Unk44;
+    public Tag Unk44; // S8080925B
 }
 
 [SchemaStruct(TigerStrategy.DESTINY2_SHADOWKEEP_2601, 0x8080925B, 0x18)] //5B928080

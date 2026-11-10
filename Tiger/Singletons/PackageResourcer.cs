@@ -325,6 +325,11 @@ public class PackageResourcer : Strategy.StrategistSingleton<PackageResourcer>
         return "Activity name not found.";
     }
 
+    public bool TryGetNamedTagName(FileHash fileHash, out string name)
+    {
+        return _activityNames.TryGetValue(fileHash.Hash32, out name);
+    }
+
     public FileHash GetNamedTag(string name)
     {
         if (_activityNames.ContainsValue(name))

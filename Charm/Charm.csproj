@@ -85,6 +85,10 @@
       <Generator>MSBuild:Compile</Generator>
       <DependentUpon>ActivityView.xaml</DependentUpon>
     </Page>
+    <Page Update="Activity\ActivityCinematicView.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <DependentUpon>ActivityView.xaml</DependentUpon>
+    </Page>
     <Page Update="Views\TagListView.xaml">
       <Generator>MSBuild:Compile</Generator>
       <DependentUpon>TagListViewerView.xaml</DependentUpon>

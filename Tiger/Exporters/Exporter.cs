@@ -208,6 +208,8 @@ public class ExporterScene
     public TigerHash? WeaponAnimationID { get; set; }
     ///
 
+    public CinematicExportData? Cinematic { get; set; }
+
     public ConcurrentBag<ExporterMesh> TerrainMeshes = new();
     public ConcurrentBag<ExporterMesh> StaticMeshes = new();
     public ConcurrentBag<ExporterEntity> Entities = new();
@@ -302,7 +304,7 @@ public class ExporterScene
         });
     }
 
-    public void AddEntity(Entity entity, List<DynamicMeshPart> parts, List<BoneNode> boneNodes, bool useGivenEnt = false)
+    public ExporterEntity AddEntity(Entity entity, List<DynamicMeshPart> parts, List<BoneNode> boneNodes, bool useGivenEnt = false)
     {
         ExporterMesh mesh = new(entity.Hash);
         string name = $"{entity.Hash}" + (entity.Gender == DestinyGenderDefinition.None ? "" : $"_{entity.Gender}");
@@ -332,6 +334,7 @@ public class ExporterScene
         }
 
         Entities.Add(exporterEntity);
+        return exporterEntity;
     }
 
     public void AddMapEntity(SMapDataEntry entry, Transform? transform = null)
@@ -465,6 +468,7 @@ public class ExporterEntity
     public ExporterMesh Mesh { get; set; }
     public List<BoneNode> BoneNodes { get; set; } = new();
     public int AttachmentBoneIndex = -1;
+    public uint ActorHash; // cinematics only
     public Vector4 TranslationOffset = Vector4.Zero;
     public Vector4 RotationOffset = Vector4.Quaternion;
     public float ScaleOffset = 1f; // held weapon scale
@@ -598,5 +602,6 @@ public enum ExportType
 
     API,
     D1API,
-    Emote // also finisher
+    Emote, // also finisher
+    Cinematic
 }
