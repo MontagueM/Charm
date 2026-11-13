@@ -60,6 +60,8 @@ public class PackagePathsCache
 
     private void FillCache()
     {
+        // no cache file = first time setup, dont clear entity names
+        bool firstTimeSetup = !File.Exists(_cacheFilePath);
         if (IsCacheFileInvalid())
         {
             // Writing directly to console since Log.Info gets held up here, but still want the info in the log file
@@ -67,7 +69,7 @@ public class PackagePathsCache
             Log.Console(log);
             Log.Info(log);
 
-            if (File.Exists("./EntityNames.json")) // Surely this is fine
+            if (!firstTimeSetup && File.Exists("./EntityNames.json")) // only clear on game updates/cache rebuilds
             {
                 NamedEntities Ents;
                 try
@@ -104,33 +106,33 @@ public class PackagePathsCache
         }
         catch (JsonException e)
         {
-            Log.Info($"Cache file '{_cacheFilePath}' could not be read: {e.Message}");
+            Log.Error($"Cache file '{_cacheFilePath}' could not be read: {e.Message}");
             return true;
         }
 
         if (_cacheData.PackageIdToNameMap == null || _cacheData.PackageDirectory == null)
         {
-            Log.Info($"Cache file '{_cacheFilePath}' is incomplete.");
+            Log.Error($"Cache file '{_cacheFilePath}' is incomplete.");
             return true;
         }
 
         if (CacheVersion != _cacheData.Version.CacheVersion)
         {
-            Log.Info($"Cache file '{_cacheFilePath}' has old version '{_cacheData.Version.CacheVersion}' (current is {CacheVersion}).");
+            Log.Warning($"Cache file '{_cacheFilePath}' has old version '{_cacheData.Version.CacheVersion}' (current is {CacheVersion}).");
             return true;
         }
 
         uint gameVersionHash = GetGameVersionHash();
         if (_cacheData.Version.GameVersionHash != gameVersionHash)
         {
-            Log.Info($"Cache file '{_cacheFilePath}' has old game version hash '{_cacheData.Version.GameVersionHash}' (current is {gameVersionHash}.");
+            Log.Warning($"Cache file '{_cacheFilePath}' has old game version hash '{_cacheData.Version.GameVersionHash}' (current is {gameVersionHash}.");
             return true;
         }
 
         // The cache file is named per strategy, so it has to be rebuilt if that strategy now points at a different install
         if (!IsSameDirectory(_cacheData.PackageDirectory, _packagesDirectory))
         {
-            Log.Info($"Cache file '{_cacheFilePath}' is for packages directory '{_cacheData.PackageDirectory}' (current is '{_packagesDirectory}').");
+            Log.Warning($"Cache file '{_cacheFilePath}' is for packages directory '{_cacheData.PackageDirectory}' (current is '{_packagesDirectory}').");
             return true;
         }
 

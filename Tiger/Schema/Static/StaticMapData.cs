@@ -702,6 +702,12 @@ public struct S80803FFD
     public float Unk20; // health?
 }
 
+[SchemaStruct(TigerStrategy.DESTINY2_BEYONDLIGHT_3402, 0x80802C6A, 0x1C)] //6A2C8080
+public struct S80802C6A
+{
+    public ResourcePointer Unk00;
+}
+
 [SchemaStruct(TigerStrategy.DESTINY1_RISE_OF_IRON, 0x80802B15, 0x28)] //152B8080
 [SchemaStruct(TigerStrategy.DESTINY2_SHADOWKEEP_2601, 0x808038A0, 0x28)] //A0388080
 [SchemaStruct(TigerStrategy.DESTINY2_BEYONDLIGHT_3402, 0x80802AB2, 0x28)] //B22A8080

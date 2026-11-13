@@ -1125,10 +1125,21 @@ public partial class EntityListView : UserControl
         S80802AB2 overrides = default;
         var value = resource.Unk00.GetValue(reader);
 
-        if (value is S80803FFD a)
+        if (resource.Unk00.GetValue(reader) is S80803FFD a)
+        {
             overrides = (S80802AB2)a.Unk00.GetValue(reader);
-        else if (value is S80802AB2 b)
-            overrides = b;
+        }
+        else if (resource.Unk00.GetValue(reader) is S80802C6A b)
+        {
+            if (b.Unk00.GetValue(reader) is S80802AB2 b1)
+                overrides = b1;
+            else if (b.Unk00.GetValue(reader) is S80803FFD b2)
+                overrides = (S80802AB2)b2.Unk00.GetValue(reader);
+        }
+        else if (resource.Unk00.GetValue(reader) is S80802AB2 c)
+        {
+            overrides = c;
+        }
 
         if (overrides.Overrides != null)
         {
