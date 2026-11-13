@@ -4,6 +4,23 @@ public class EntityModelParent : EntityComponent
 {
     public HashSet<int> AppliedMeshGroups = new();
     public int UpdateMeshGroups; // upped when a state is applied so the renderer knows to redo materials
+    public Dictionary<uint, uint>? AppliedState;
+
+    private void RememberState(Dictionary<uint, uint>? state, EntityVariant? variant)
+    {
+        if ((state is null || state.Count == 0) && variant is null)
+        {
+            AppliedState = null;
+            return;
+        }
+
+        AppliedState = state is null ? new() : new(state);
+        if (variant is not null)
+        {
+            foreach (var (key, value) in variant.Labels)
+                AppliedState.TryAdd(key, value);
+        }
+    }
 
     private EntityMaterialVariants _materialVariants;
     public EntityMaterialVariants MaterialVariants
@@ -49,12 +66,14 @@ public class EntityModelParent : EntityComponent
 
     public EntityPermutationResult GetMeshGroupsForState(Dictionary<uint, uint> state)
     {
+        RememberState(state, null);
         var conditions = state.Select(x => new PartCondition(x.Key, x.Value)).ToList();
         return new EntityPermutationResult(state, ApplyConditions(conditions), -1);
     }
 
     public EntityPermutationResult GetMeshGroupsWithOverrides(Dictionary<uint, uint> baseState, Dictionary<uint, uint> overrides, EntityVariant? variant = null)
     {
+        RememberState(baseState, variant);
         return new EntityPermutationResult(baseState, ApplyConditions(BuildConditions(baseState, overrides, variant)), -1);
     }
 
@@ -102,12 +121,15 @@ public class EntityModelParent : EntityComponent
         if (state is null || state.Count == 0)
         {
             AppliedMeshGroups = new();
+            AppliedState = null;
             UpdateMeshGroups++;
             return;
         }
 
         int variant = variants?.FindVariantIndex(state) ?? -1;
-        ApplyConditions(BuildConditions(state, new(), variant == -1 ? null : variants!.Variants[variant]));
+        EntityVariant? selected = variant == -1 ? null : variants!.Variants[variant];
+        RememberState(state, selected);
+        ApplyConditions(BuildConditions(state, new(), selected));
     }
 
     private HashSet<int> EvaluateConditions(List<PartCondition> conditions)

@@ -327,6 +327,7 @@ public class ExporterScene
         {
             exporterEntity.TranslationOffset = entity.Model.TranslationOffset;
             exporterEntity.RotationOffset = entity.Model.RotationOffset;
+            exporterEntity.ScaleOffset = entity.Model.ScaleOffset;
             exporterEntity.AttachmentBoneIndex = entity.Model.BoneAttachIndex;
         }
 
@@ -358,7 +359,8 @@ public class ExporterScene
                     Mesh = mesh,
                     BoneNodes = ent.Skeleton?.GetBoneNodes(),
                     TranslationOffset = ent.Model.TranslationOffset,
-                    RotationOffset = ent.Model.RotationOffset
+                    RotationOffset = ent.Model.RotationOffset,
+                    ScaleOffset = ent.Model.ScaleOffset
                 });
             }
 
@@ -465,6 +467,7 @@ public class ExporterEntity
     public int AttachmentBoneIndex = -1;
     public Vector4 TranslationOffset = Vector4.Zero;
     public Vector4 RotationOffset = Vector4.Quaternion;
+    public float ScaleOffset = 1f; // held weapon scale
 }
 
 public class ExporterMesh

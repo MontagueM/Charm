@@ -749,27 +749,107 @@ public struct S80809EF1
 
 #endregion
 
-#region Audio
 
 [SchemaStruct(TigerStrategy.DESTINY1_RISE_OF_IRON, 0x80802580, 0x598)] //80258080
-[SchemaStruct(TigerStrategy.DESTINY2_WITCHQUEEN_6307, 0x8080356E, 0x6b8)] //6E358080
-[SchemaStruct(TigerStrategy.DESTINY2_FINAL_SHAPE_8264, 0x8080356E, 0x6d8)] //6E358080
+[SchemaStruct(TigerStrategy.DESTINY2_SHADOWKEEP_2601, 0x80804221, 0x5D8)] //21428080
+[SchemaStruct(TigerStrategy.DESTINY2_BEYONDLIGHT_3402, 0x8080356E, 0x6B8)] //6E358080
+[SchemaStruct(TigerStrategy.DESTINY2_FINAL_SHAPE_8264, 0x8080356E, 0x6D8)] //6E358080
 public struct S8080356E
 {
     [SchemaField(0x538, TigerStrategy.DESTINY1_RISE_OF_IRON)]
-    [SchemaField(0x648, TigerStrategy.DESTINY2_WITCHQUEEN_6307)]
-    [SchemaField(0x668, TigerStrategy.DESTINY2_FINAL_SHAPE_8264)]
+    [SchemaField(TigerStrategy.DESTINY2_SHADOWKEEP_2601, Obsolete = true)] // only used for d1 and latest atm
+    //[SchemaField(0x648, TigerStrategy.DESTINY2_WITCHQUEEN_6307)]
+    //[SchemaField(0x668, TigerStrategy.DESTINY2_FINAL_SHAPE_8264)]
     [SchemaField(0x680, TigerStrategy.DESTINY2_LATEST)]
     public DynamicArray<S8080319B> PatternAudioGroups;
 
     [SchemaField(0x4E8, TigerStrategy.DESTINY1_RISE_OF_IRON)]
-    [SchemaField(TigerStrategy.DESTINY2_WITCHQUEEN_6307, Obsolete = true)]
+    [SchemaField(TigerStrategy.DESTINY2_SHADOWKEEP_2601, Obsolete = true)]
+    [SchemaField(TigerStrategy.DESTINY2_BEYONDLIGHT_3402, Obsolete = true)] // todo?
     [SchemaField(0x610, TigerStrategy.DESTINY2_FINAL_SHAPE_8264)] // unsure if actually tag64
     public Tag<S80806FA3> FallbackAudioGroup;
 
     [SchemaField(0x4C8, TigerStrategy.DESTINY1_RISE_OF_IRON), NoLoad]
+    [SchemaField(0x4F0, TigerStrategy.DESTINY2_SHADOWKEEP_2601), NoLoad]
+    [SchemaField(0x588, TigerStrategy.DESTINY2_BEYONDLIGHT_3402, Tag64 = true), NoLoad] // todo?
+    [SchemaField(0x5A8, TigerStrategy.DESTINY2_LIGHTFALL_7366, Tag64 = true), NoLoad]
     [SchemaField(0x5F8, TigerStrategy.DESTINY2_LATEST, Tag64 = true), NoLoad]
     public Entity FallbackSkeletonEnt; // default?
+
+
+    [SchemaField(TigerStrategy.DESTINY1_RISE_OF_IRON, Obsolete = true)]
+    [SchemaField(0x540, TigerStrategy.DESTINY2_SHADOWKEEP_2601)]
+    [SchemaField(0x600, TigerStrategy.DESTINY2_BEYONDLIGHT_3402)]
+    [SchemaField(0x620, TigerStrategy.DESTINY2_LIGHTFALL_7366)]
+    [SchemaField(0x638, TigerStrategy.DESTINY2_LATEST)]
+    public float HeldScaleBase;
+
+    [SchemaField(TigerStrategy.DESTINY1_RISE_OF_IRON, Obsolete = true)]
+    [SchemaField(0x548, TigerStrategy.DESTINY2_SHADOWKEEP_2601)]
+    [SchemaField(0x608, TigerStrategy.DESTINY2_BEYONDLIGHT_3402)]
+    [SchemaField(0x628, TigerStrategy.DESTINY2_LIGHTFALL_7366)]
+    [SchemaField(0x640, TigerStrategy.DESTINY2_LATEST)]
+    public DynamicArray<S8080319D> HeldScales;
+}
+
+[SchemaStruct(TigerStrategy.DESTINY2_SHADOWKEEP_2601, 0x80803E74, 0x68)] //743E8080
+[SchemaStruct(TigerStrategy.DESTINY2_BEYONDLIGHT_3402, 0x8080319D, 0x70)] //9D318080
+public struct S8080319D
+{
+    public float Scale;
+    [SchemaField(0x8)]
+    public DynamicArray<S80809787> AnyOf;     // has at least one
+    public DynamicArray<S80809787> AllOf;     // has every one
+    public DynamicArray<S80809787> NoneOf;    // has none
+    public DynamicArray<S80809787> NotAllOf;  // lacks at least one
+
+    [SchemaField(0x58, TigerStrategy.DESTINY2_SHADOWKEEP_2601)]
+    [SchemaField(0x60, TigerStrategy.DESTINY2_BEYONDLIGHT_3402)]
+    public byte Mode; // 0 = AnyOf/NoneOf, 1 = all four lists, anything else = always matches
+}
+
+[SchemaStruct(TigerStrategy.DESTINY2_SHADOWKEEP_2601, 0x808094B3, 0x18)] //B3948080
+[SchemaStruct(TigerStrategy.DESTINY2_BEYONDLIGHT_3402, 0x80809787, 0x20)] //87978080
+public struct S80809787
+{
+    public TigerHash Name;
+
+    [SchemaField(0x10)]
+    public Tag<S808097A2> Table; // the label table the name belongs to
+}
+
+// global label table
+[SchemaStruct(TigerStrategy.DESTINY2_SHADOWKEEP_2601, 0x808094B4, 0x38)] //B4948080
+[SchemaStruct(TigerStrategy.DESTINY2_BEYONDLIGHT_3402, 0x808097A2, 0x38)] //A2978080
+public struct S808097A2
+{
+    public long FileSize;
+    public DynamicArray<SStringHash> Names;
+}
+
+[SchemaStruct(TigerStrategy.DESTINY2_SHADOWKEEP_2601, 0x808094A0, 0xE0)] //A0948080
+[SchemaStruct(TigerStrategy.DESTINY2_BEYONDLIGHT_3402, 0x80809775, 0x110)] //75978080
+public struct S80809775
+{
+    [SchemaField(0x60, TigerStrategy.DESTINY2_SHADOWKEEP_2601, ArraySizeConst = 10)] // SK table has 302 labels
+    [SchemaField(0x68, TigerStrategy.DESTINY2_BEYONDLIGHT_3402, ArraySizeConst = 14)]
+    public uint[] BaseLabels; // bit mask over S808097A2.Names
+
+    [SchemaField(0x38, TigerStrategy.DESTINY2_SHADOWKEEP_2601)]
+    public DynamicArray<S80809AF7> Variants;
+
+    [SchemaField(0x88, TigerStrategy.DESTINY2_SHADOWKEEP_2601)]
+    [SchemaField(0xA0, TigerStrategy.DESTINY2_BEYONDLIGHT_3402)]
+    public DynamicArray<S8080977C> VariantLabels;
+}
+
+[SchemaStruct(TigerStrategy.DESTINY2_SHADOWKEEP_2601, 0x808094A7, 0x2C)] //A7948080
+[SchemaStruct(TigerStrategy.DESTINY2_BEYONDLIGHT_3402, 0x8080977C, 0x3C)] //7C978080
+public struct S8080977C
+{
+    [SchemaField(0x4, TigerStrategy.DESTINY2_SHADOWKEEP_2601, ArraySizeConst = 10)]
+    [SchemaField(0x4, TigerStrategy.DESTINY2_BEYONDLIGHT_3402, ArraySizeConst = 14)]
+    public uint[] Labels;
 }
 
 [SchemaStruct(TigerStrategy.DESTINY1_RISE_OF_IRON, 0x808031DE, 0xD8)] //DE318080
@@ -819,6 +899,8 @@ public struct S80808C0F
 }
 
 [SchemaStruct(TigerStrategy.DESTINY1_RISE_OF_IRON, 0x80802719, 0x530)] //19278080
+[SchemaStruct(TigerStrategy.DESTINY2_SHADOWKEEP_2601, 0x80803E70, 0x510)] //703E8080
+[SchemaStruct(TigerStrategy.DESTINY2_BEYONDLIGHT_3402, 0x80803197, 0x510)] //97318080
 [SchemaStruct(TigerStrategy.DESTINY2_WITCHQUEEN_6307, 0x80803197, 0x540)] //97318080
 public struct S80803197
 {
@@ -1052,8 +1134,6 @@ public struct S80802340
     [SchemaField(TigerStrategy.DESTINY2_SHADOWKEEP_2601, Obsolete = true)]
     public Entity? Unk38;
 }
-
-#endregion
 
 
 [SchemaStruct(TigerStrategy.DESTINY2_SHADOWKEEP_2601, 0x80809BD9, 0x190)] //D99B8080

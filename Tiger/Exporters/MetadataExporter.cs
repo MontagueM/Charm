@@ -112,7 +112,7 @@ class MetadataScene
                 {
                     Translation = entityMesh.TranslationOffset,
                     Rotation = entityMesh.RotationOffset
-                }, entityMesh.AttachmentBoneIndex);
+                }, entityMesh.AttachmentBoneIndex, entityMesh.ScaleOffset);
             }
         }
 
@@ -125,7 +125,7 @@ class MetadataScene
         }
     }
 
-    public void AddPart(ExporterPart part, string partName, MapTransform? offset = null, int attachmentBoneIndex = -1)
+    public void AddPart(ExporterPart part, string partName, MapTransform? offset = null, int attachmentBoneIndex = -1, float scaleOffset = 1f)
     {
         if (!_config["Parts"].ContainsKey(part.SubName))
         {
@@ -154,6 +154,9 @@ class MetadataScene
 
             if (attachmentBoneIndex != -1)
                 jsonPart.AttachmentBoneIndex = attachmentBoneIndex;
+
+            if (scaleOffset != 1f)
+                jsonPart.ScaleOffset = scaleOffset;
 
             _config["Parts"][part.SubName] = jsonPart;
         }
@@ -304,6 +307,9 @@ class MetadataScene
         public int? AttachmentBoneIndex;
         public float[] TranslationOffset;
         public float[] RotationOffset;  // Quaternion
+
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public float? ScaleOffset;
         public JsonMisc Misc;
         public Dictionary<string, string> PartMaterials;
     }

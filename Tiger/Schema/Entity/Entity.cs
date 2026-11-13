@@ -32,6 +32,8 @@ public class Entity : Tag<SEntity>
 
     public IEnumerable<FileHash> Components => _tag.EntityComponents.Select(GetReader(), r => r.Resource);
     private List<Entity> _cachedEntityChildren;
+    private readonly List<(EntityModel Model, int Bone, Vector4 Translation, Vector4 Rotation, float Scale)> _childAttachments = new();
+    private readonly List<Entity> _nestedChildHolders = new();
     private bool _loaded = false;
     public Entity(FileHash hash, bool shouldParse = true) : base(hash, shouldParse)
     {
@@ -262,6 +264,84 @@ public class Entity : Tag<SEntity>
 
     public List<S808081A9> GetWeaponPoints() => FindComponentData<S8080819D>() is { } points ? points.Points : new();
 
+    public HashSet<uint> GetModelPermutationValues()
+    {
+        HashSet<uint> values = new();
+        if (ModelParent?.TagData.Unk18.GetValue(ModelParent.GetReader()) is not S80806D8F model || model.Unk38 is null)
+            return values;
+
+        foreach (var row in model.Unk38)
+        {
+            foreach (var pair in row.Unk8)
+            {
+                if (pair.Value.Hash32 != 0x871AC0EA) // "default"
+                    values.Add(pair.Value.Hash32);
+            }
+        }
+        return values;
+    }
+
+    public HashSet<uint> GetLabels(Tag<S808097A2>? table, IReadOnlyDictionary<uint, uint>? state = null)
+    {
+        if (table?.TagData.Names is not { } names || FindComponentData<S80809775>() is not { BaseLabels: { } baseMask } component)
+            return GetModelPermutationValues();
+
+        HashSet<uint> labels = new();
+        void AddMask(uint[] mask)
+        {
+            for (int i = 0; i < names.Count && i < mask.Length * 32; i++)
+            {
+                if ((mask[i / 32] >> (i % 32) & 1) != 0)
+                    labels.Add(names[i].StringHash.Hash32);
+            }
+        }
+
+        AddMask(baseMask);
+        if (state is { Count: > 0 } && component.Variants is not null && component.VariantLabels is not null)
+        {
+            for (int i = 0; i < component.Variants.Count && i < component.VariantLabels.Count; i++)
+            {
+                var pairs = component.Variants[i].Unk8;
+                if (pairs.Count > 0 && pairs.All(x => state.TryGetValue(x.SwitchKey.Hash32, out uint value) && value == x.Value.Hash32))
+                    AddMask(component.VariantLabels[i].Labels);
+            }
+        }
+        return labels;
+    }
+
+    // held weapon scale
+    public float GetHeldScale(Entity holderEntity, IReadOnlyDictionary<uint, uint>? state = null)
+    {
+        if (PatternAudio?.GetUnk18() is not S8080356E holder || holder.HeldScales is null)
+            return 1f;
+
+        Tag<S808097A2>? table = holder.HeldScales
+            .SelectMany(x => x.AnyOf.Concat(x.AllOf).Concat(x.NoneOf).Concat(x.NotAllOf))
+            .Select(x => x.Table).FirstOrDefault(x => x is not null);
+
+        return GetHeldScale(holderEntity.GetLabels(table, state));
+    }
+
+    public float GetHeldScale(HashSet<uint> holderValues)
+    {
+        if (PatternAudio?.GetUnk18() is not S8080356E holder || holder.HeldScales is null)
+            return 1f;
+
+        bool Has(S80809787 name) => holderValues.Contains(name.Name.Hash32);
+        foreach (var entry in holder.HeldScales)
+        {
+            bool matches = entry.Mode > 1 ||
+                ((entry.AnyOf.Count == 0 || entry.AnyOf.Any(Has)) &&
+                 (entry.NoneOf.Count == 0 || !entry.NoneOf.Any(Has)) &&
+                 (entry.Mode == 0 || ((entry.AllOf.Count == 0 || entry.AllOf.All(Has)) &&
+                 (entry.NotAllOf.Count == 0 || !entry.NotAllOf.All(Has)))));
+
+            if (matches)
+                return entry.Scale;
+        }
+        return holder.HeldScaleBase > 0 ? holder.HeldScaleBase : 1f;
+    }
+
     public static List<S808081A9> MergeWeaponPoints(IEnumerable<Entity> parts)
     {
         List<(FileHash Hash, List<S808081A9> Points)> found = new();
@@ -304,7 +384,30 @@ public class Entity : Tag<SEntity>
         }
 
         if (_cachedEntityChildren is not null)
+        {
+            foreach (var (model, bone, trans, rot, scale) in _childAttachments)
+            {
+                model.BoneAttachIndex = bone;
+                model.TranslationOffset = trans;
+                model.RotationOffset = rot;
+                model.ScaleOffset = scale;
+            }
+            foreach (Entity nested in _nestedChildHolders)
+                nested.GetEntityChildren();
+
             return _cachedEntityChildren;
+        }
+
+        _childAttachments.Clear();
+        _nestedChildHolders.Clear();
+        void Attach(EntityModel model, int bone, Vector4 trans, Vector4 rot, float scale = 1f)
+        {
+            model.BoneAttachIndex = bone;
+            model.TranslationOffset = trans;
+            model.RotationOffset = rot;
+            model.ScaleOffset = scale;
+            _childAttachments.Add((model, bone, trans, rot, scale));
+        }
 
         List<Entity> entities = new();
         if (CarriedWeapon is not null)
@@ -355,11 +458,7 @@ public class Entity : Tag<SEntity>
 
                         entity.Load();
                         if (entity.ModelParent is not null && entity.Model is not null)
-                        {
-                            entity.Model.BoneAttachIndex = boneAttachIndex;
-                            entity.Model.TranslationOffset = offsetTrans;
-                            entity.Model.RotationOffset = offsetRot;
-                        }
+                            Attach(entity.Model, boneAttachIndex, offsetTrans, offsetRot, entity.GetHeldScale(this));
                     }
                 }
             }
@@ -375,11 +474,7 @@ public class Entity : Tag<SEntity>
 
                     entry.Entity.Load();
                     if (entry.Entity.ModelParent is not null && entry.Entity.Model is not null)
-                    {
-                        entry.Entity.Model.BoneAttachIndex = boneAttachIndex;
-                        entry.Entity.Model.TranslationOffset = offsetTrans;
-                        entry.Entity.Model.RotationOffset = offsetRot;
-                    }
+                        Attach(entry.Entity.Model, boneAttachIndex, offsetTrans, offsetRot);
                 }
             }
         }
@@ -425,11 +520,7 @@ public class Entity : Tag<SEntity>
 
                 entry.Entity.Load();
                 if (entry.Entity.ModelParent is not null && entry.Entity.Model is not null)
-                {
-                    entry.Entity.Model.BoneAttachIndex = parentBone;
-                    entry.Entity.Model.TranslationOffset = offsetTrans;
-                    entry.Entity.Model.RotationOffset = offsetRot;
-                }
+                    Attach(entry.Entity.Model, parentBone, offsetTrans, offsetRot);
 
                 entities.Add(entry.Entity);
             }
@@ -457,6 +548,7 @@ public class Entity : Tag<SEntity>
                     {
                         entities.Add(entity);
                         //Just in case
+                        _nestedChildHolders.Add(entity);
                         foreach (Entity child in entity.GetEntityChildren())
                             entities.Add(child);
                     }
@@ -490,6 +582,8 @@ public class Entity : Tag<SEntity>
                 List<BoneNode>? parentBones = (overrideSkeleton ?? entities[0].Skeleton)?.GetBoneNodes();
                 if (parentBones is not null && entity.Model.BoneAttachIndex < parentBones.Count)
                     scene.AttachmentBone = parentBones[entity.Model.BoneAttachIndex].HashString;
+
+                entity.Model.ScaleOffset = entity.GetHeldScale(entities[0], entities[0].ModelParent?.AppliedState);
             }
 
             if (entity.Skeleton == null && overrideSkeleton != null)
