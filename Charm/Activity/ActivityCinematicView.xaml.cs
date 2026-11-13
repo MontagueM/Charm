@@ -180,6 +180,7 @@ public partial class ActivityCinematicView : UserControl
         _previewTimer.Stop();
         if (_renderer is not null)
         {
+            _renderer.StopCinematic();
             IRenderer.UnregisterRenderer(_renderer);
             _renderer = null;
         }

@@ -27,6 +27,7 @@ public interface IRenderer
     void LoadInvestmentItems(IEnumerable<InventoryItem> items);
 
     void LoadCinematic(Cinematic cinematic);
+    void StopCinematic();
     bool CinematicPlaying { get; set; }
 
     double CinematicTime { get; set; }

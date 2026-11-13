@@ -9,7 +9,25 @@ public class Animation : Tag<SAnimationClip>
     {
     }
 
+    private readonly object _loadLock = new();
+    private volatile bool _loaded;
+
     public void LoadAnimation()
+    {
+        if (_loaded)
+            return;
+
+        lock (_loadLock) // just to be safe
+        {
+            if (_loaded)
+                return;
+
+            LoadAnimationCore();
+            _loaded = true;
+        }
+    }
+
+    private void LoadAnimationCore()
     {
         AnimationHash = _tag.AnimationHash;
         FrameCount = _tag.FrameCount;

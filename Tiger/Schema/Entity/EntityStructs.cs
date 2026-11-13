@@ -771,20 +771,20 @@ public struct S8080356E
 
     [SchemaField(0x4C8, TigerStrategy.DESTINY1_RISE_OF_IRON), NoLoad]
     [SchemaField(0x4F0, TigerStrategy.DESTINY2_SHADOWKEEP_2601), NoLoad]
-    [SchemaField(0x588, TigerStrategy.DESTINY2_BEYONDLIGHT_3402, Tag64 = true), NoLoad] // todo?
+    [SchemaField(0x588, TigerStrategy.DESTINY2_BEYONDLIGHT_3402, Tag64 = true), NoLoad]
     [SchemaField(0x5A8, TigerStrategy.DESTINY2_LIGHTFALL_7366, Tag64 = true), NoLoad]
     [SchemaField(0x5F8, TigerStrategy.DESTINY2_LATEST, Tag64 = true), NoLoad]
     public Entity FallbackSkeletonEnt; // default?
 
 
-    [SchemaField(TigerStrategy.DESTINY1_RISE_OF_IRON, Obsolete = true)]
+    [SchemaField(0x4F0, TigerStrategy.DESTINY1_RISE_OF_IRON)]
     [SchemaField(0x540, TigerStrategy.DESTINY2_SHADOWKEEP_2601)]
     [SchemaField(0x600, TigerStrategy.DESTINY2_BEYONDLIGHT_3402)]
     [SchemaField(0x620, TigerStrategy.DESTINY2_LIGHTFALL_7366)]
     [SchemaField(0x638, TigerStrategy.DESTINY2_LATEST)]
     public float HeldScaleBase;
 
-    [SchemaField(TigerStrategy.DESTINY1_RISE_OF_IRON, Obsolete = true)]
+    [SchemaField(0x4F8, TigerStrategy.DESTINY1_RISE_OF_IRON)]
     [SchemaField(0x548, TigerStrategy.DESTINY2_SHADOWKEEP_2601)]
     [SchemaField(0x608, TigerStrategy.DESTINY2_BEYONDLIGHT_3402)]
     [SchemaField(0x628, TigerStrategy.DESTINY2_LIGHTFALL_7366)]
@@ -792,6 +792,7 @@ public struct S8080356E
     public DynamicArray<S8080319D> HeldScales;
 }
 
+[SchemaStruct(TigerStrategy.DESTINY1_RISE_OF_IRON, 0x80802984, 0xE0)] //84298080
 [SchemaStruct(TigerStrategy.DESTINY2_SHADOWKEEP_2601, 0x80803E74, 0x68)] //743E8080
 [SchemaStruct(TigerStrategy.DESTINY2_BEYONDLIGHT_3402, 0x8080319D, 0x70)] //9D318080
 public struct S8080319D
@@ -803,11 +804,13 @@ public struct S8080319D
     public DynamicArray<S80809787> NoneOf;    // has none
     public DynamicArray<S80809787> NotAllOf;  // lacks at least one
 
+    [SchemaField(TigerStrategy.DESTINY1_RISE_OF_IRON, Obsolete = true)]
     [SchemaField(0x58, TigerStrategy.DESTINY2_SHADOWKEEP_2601)]
     [SchemaField(0x60, TigerStrategy.DESTINY2_BEYONDLIGHT_3402)]
     public byte Mode; // 0 = AnyOf/NoneOf, 1 = all four lists, anything else = always matches
 }
 
+[SchemaStruct(TigerStrategy.DESTINY1_RISE_OF_IRON, 0x80800365, 0x18)] //65038080
 [SchemaStruct(TigerStrategy.DESTINY2_SHADOWKEEP_2601, 0x808094B3, 0x18)] //B3948080
 [SchemaStruct(TigerStrategy.DESTINY2_BEYONDLIGHT_3402, 0x80809787, 0x20)] //87978080
 public struct S80809787
@@ -819,6 +822,7 @@ public struct S80809787
 }
 
 // global label table
+[SchemaStruct(TigerStrategy.DESTINY1_RISE_OF_IRON, 0x808006BA, 0x38)] //BA068080
 [SchemaStruct(TigerStrategy.DESTINY2_SHADOWKEEP_2601, 0x808094B4, 0x38)] //B4948080
 [SchemaStruct(TigerStrategy.DESTINY2_BEYONDLIGHT_3402, 0x808097A2, 0x38)] //A2978080
 public struct S808097A2
@@ -827,17 +831,21 @@ public struct S808097A2
     public DynamicArray<SStringHash> Names;
 }
 
+[SchemaStruct(TigerStrategy.DESTINY1_RISE_OF_IRON, 0x808008ED, 0xA0)] //ED088080
 [SchemaStruct(TigerStrategy.DESTINY2_SHADOWKEEP_2601, 0x808094A0, 0xE0)] //A0948080
 [SchemaStruct(TigerStrategy.DESTINY2_BEYONDLIGHT_3402, 0x80809775, 0x110)] //75978080
 public struct S80809775
 {
-    [SchemaField(0x60, TigerStrategy.DESTINY2_SHADOWKEEP_2601, ArraySizeConst = 10)] // SK table has 302 labels
+    [SchemaField(0x70, TigerStrategy.DESTINY1_RISE_OF_IRON, ArraySizeConst = 8)]
+    [SchemaField(0x60, TigerStrategy.DESTINY2_SHADOWKEEP_2601, ArraySizeConst = 10)]
     [SchemaField(0x68, TigerStrategy.DESTINY2_BEYONDLIGHT_3402, ArraySizeConst = 14)]
     public uint[] BaseLabels; // bit mask over S808097A2.Names
 
+    [SchemaField(TigerStrategy.DESTINY1_RISE_OF_IRON, Obsolete = true)]
     [SchemaField(0x38, TigerStrategy.DESTINY2_SHADOWKEEP_2601)]
     public DynamicArray<S80809AF7> Variants;
 
+    [SchemaField(TigerStrategy.DESTINY1_RISE_OF_IRON, Obsolete = true)]
     [SchemaField(0x88, TigerStrategy.DESTINY2_SHADOWKEEP_2601)]
     [SchemaField(0xA0, TigerStrategy.DESTINY2_BEYONDLIGHT_3402)]
     public DynamicArray<S8080977C> VariantLabels;

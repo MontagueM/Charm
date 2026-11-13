@@ -330,10 +330,12 @@ public class Entity : Tag<SEntity>
         bool Has(S80809787 name) => holderValues.Contains(name.Name.Hash32);
         foreach (var entry in holder.HeldScales)
         {
-            bool matches = entry.Mode > 1 ||
+            int mode = Strategy.IsD1() ? 1 : entry.Mode;
+
+            bool matches = mode > 1 ||
                 ((entry.AnyOf.Count == 0 || entry.AnyOf.Any(Has)) &&
                  (entry.NoneOf.Count == 0 || !entry.NoneOf.Any(Has)) &&
-                 (entry.Mode == 0 || ((entry.AllOf.Count == 0 || entry.AllOf.All(Has)) &&
+                 (mode == 0 || ((entry.AllOf.Count == 0 || entry.AllOf.All(Has)) &&
                  (entry.NotAllOf.Count == 0 || !entry.NotAllOf.All(Has)))));
 
             if (matches)
@@ -487,7 +489,7 @@ public class Entity : Tag<SEntity>
 
                     entry.Entity.Load();
                     if (entry.Entity.ModelParent is not null && entry.Entity.Model is not null)
-                        Attach(entry.Entity.Model, boneAttachIndex, offsetTrans, offsetRot);
+                        Attach(entry.Entity.Model, boneAttachIndex, offsetTrans, offsetRot, entry.Entity.GetHeldScale(this));
                 }
             }
         }
