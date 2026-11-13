@@ -74,12 +74,20 @@ public class EntityModelParent : EntityComponent
     public EntityPermutationResult GetMeshGroupsWithOverrides(Dictionary<uint, uint> baseState, Dictionary<uint, uint> overrides, EntityVariant? variant = null)
     {
         RememberState(baseState, variant);
-        return new EntityPermutationResult(baseState, ApplyConditions(BuildConditions(baseState, overrides, variant)), -1);
+        var conditions = BuildConditions(baseState, overrides, variant, defaultDamage: false);
+        return new EntityPermutationResult(baseState, ApplyConditions(conditions), -1);
     }
 
-    private List<PartCondition> BuildConditions(Dictionary<uint, uint> baseState, Dictionary<uint, uint> overrides, EntityVariant? variant)
+    // exclude 'damage' parts by default where possible
+    public bool HasDamageNone => GetDistinctKeyValues().TryGetValue(DamageKey, out var values) && values.Contains(NoneValue);
+
+    private List<PartCondition> BuildConditions(Dictionary<uint, uint> baseState, Dictionary<uint, uint> overrides, EntityVariant? variant, bool defaultDamage = true)
     {
         var conditions = baseState.Select(x => new PartCondition(x.Key, x.Value)).ToList();
+
+        bool variantDamage = variant?.Labels.Any(x => x.Item1 == DamageKey) ?? false;
+        if (defaultDamage && !baseState.ContainsKey(DamageKey) && !variantDamage && HasDamageNone)
+            conditions.Add(new PartCondition(DamageKey, NoneValue));
 
         if (variant is not null)
             conditions.AddRange(variant.Labels.Select(x => new PartCondition(x.Item1, x.Item2)));
@@ -120,8 +128,14 @@ public class EntityModelParent : EntityComponent
     {
         if (state is null || state.Count == 0)
         {
-            AppliedMeshGroups = new();
             AppliedState = null;
+            if (HasDamageNone)
+            {
+                ApplyConditions(BuildConditions(new(), new(), null));
+                return;
+            }
+
+            AppliedMeshGroups = new();
             UpdateMeshGroups++;
             return;
         }

@@ -74,11 +74,15 @@ public partial class ActivityCinematicView : UserControl
 
         // another cinematic was picked while this one loaded
         if (loadId != _loadId)
+        {
+            MainWindow.Progress.CompleteStage();
             return;
+        }
 
         if (cinematic is null)
         {
             DetailsInfo.Text = "This cinematic could not be read, probably a prerendered one.";
+            MainWindow.Progress.CompleteStage();
             return;
         }
 
