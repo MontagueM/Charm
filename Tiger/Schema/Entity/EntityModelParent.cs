@@ -1,6 +1,42 @@
 namespace Tiger.Schema.Entity;
 
-public class EntityModelParent : EntityComponent
+public class EntityModelParent : EntityPartStateParent
+{
+    private EntityMaterialVariants _materialVariants;
+    public EntityMaterialVariants MaterialVariants
+    {
+        get
+        {
+            if (_materialVariants is not null)
+                return _materialVariants;
+
+            using TigerReader reader = GetReader();
+            _materialVariants = new EntityMaterialVariants(reader, Reader);
+            return _materialVariants;
+        }
+    }
+
+    public EntityModelParent(FileHash resource) : base(resource)
+    {
+    }
+
+    public S80806D8F Reader => ((S80806D8F)TagData.Unk18.GetValue(GetReader()));
+
+    protected override DynamicArray<S80809AF7> GetLabels() => Reader.Unk38;
+
+    public EntityModel GetModel()
+    {
+        return Reader.Model;
+    }
+
+    public AABB GetBoundingBox()
+    {
+        return Reader.BoundingBox;
+    }
+}
+
+// shared part state evaluation for model and physics models.
+public abstract class EntityPartStateParent : EntityComponent
 {
     public HashSet<int> AppliedMeshGroups = new();
     public int UpdateMeshGroups; // upped when a state is applied so the renderer knows to redo materials
@@ -22,35 +58,11 @@ public class EntityModelParent : EntityComponent
         }
     }
 
-    private EntityMaterialVariants _materialVariants;
-    public EntityMaterialVariants MaterialVariants
-    {
-        get
-        {
-            if (_materialVariants is not null)
-                return _materialVariants;
-
-            using TigerReader reader = GetReader();
-            _materialVariants = new EntityMaterialVariants(reader, Reader);
-            return _materialVariants;
-        }
-    }
-
-    public EntityModelParent(FileHash resource) : base(resource)
+    protected EntityPartStateParent(FileHash resource) : base(resource)
     {
     }
 
-    public S80806D8F Reader => ((S80806D8F)TagData.Unk18.GetValue(GetReader()));
-
-    public EntityModel GetModel()
-    {
-        return Reader.Model;
-    }
-
-    public AABB GetBoundingBox()
-    {
-        return Reader.BoundingBox;
-    }
+    protected abstract DynamicArray<S80809AF7> GetLabels();
 
     public bool IsPartEnabled(int part)
     {
@@ -179,7 +191,7 @@ public class EntityModelParent : EntityComponent
         if (_cachedPartLabels != null)
             return _cachedPartLabels;
 
-        var unk38 = Reader.Unk38;
+        var unk38 = GetLabels();
         var result = new HashSet<(uint, uint)>[unk38.Count];
         for (int i = 0; i < unk38.Count; i++)
         {

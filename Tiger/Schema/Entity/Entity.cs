@@ -205,6 +205,15 @@ public class Entity : Tag<SEntity>
         return dynamicParts;
     }
 
+    public List<DynamicMeshPart> FilterPartsByState(List<DynamicMeshPart> parts)
+    {
+        return parts.Where(x =>
+        {
+            EntityPartStateParent? parent = x.IsPhysics ? PhysicsModelParent : ModelParent;
+            return parent is null || parent.IsPartEnabled(x.GroupIndex);
+        }).ToList();
+    }
+
     public void SaveMaterialsFromParts(ExporterScene scene, List<DynamicMeshPart> dynamicParts)
     {
         foreach (DynamicMeshPart dynamicPart in dynamicParts)
@@ -604,9 +613,7 @@ public class Entity : Tag<SEntity>
             if (entity.Skeleton == null && overrideSkeleton != null)
                 entity.Skeleton = overrideSkeleton;
 
-            List<DynamicMeshPart> dynamicParts = entity.Load(ExportDetailLevel.MostDetailed);
-            if (entity.ModelParent.AppliedMeshGroups.Count != 0)
-                dynamicParts = dynamicParts.Where(x => entity.ModelParent.AppliedMeshGroups.Contains(x.GroupIndex)).ToList();
+            List<DynamicMeshPart> dynamicParts = entity.FilterPartsByState(entity.Load(ExportDetailLevel.MostDetailed));
 
             List<BoneNode> boneNodes = overrideSkeleton != null ? overrideSkeleton.GetBoneNodes() : new List<BoneNode>();
             if (entity.Skeleton != null && overrideSkeleton == null)

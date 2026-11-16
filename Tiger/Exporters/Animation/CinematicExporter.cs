@@ -113,9 +113,7 @@ public static class CinematicExporter
 
                 if (!loadedParts.TryGetValue(modelHash, out List<DynamicMeshPart>? parts))
                 {
-                    parts = model.Load(ExportDetailLevel.MostDetailed);
-                    if (model.ModelParent is { AppliedMeshGroups.Count: > 0 })
-                        parts = parts.Where(x => model.ModelParent.AppliedMeshGroups.Contains(x.GroupIndex)).ToList();
+                    parts = model.FilterPartsByState(model.Load(ExportDetailLevel.MostDetailed));
 
                     loadedParts[modelHash] = parts;
                     model.SaveMaterialsFromParts(exporterScene, parts);

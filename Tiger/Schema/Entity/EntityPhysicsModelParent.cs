@@ -1,6 +1,6 @@
 namespace Tiger.Schema.Entity;
 
-public class EntityPhysicsModelParent : EntityComponent
+public class EntityPhysicsModelParent : EntityPartStateParent
 {
     private EntityMaterialVariants _materialVariants;
     public EntityMaterialVariants MaterialVariants
@@ -21,6 +21,8 @@ public class EntityPhysicsModelParent : EntityComponent
     }
 
     public S80806D6C Reader => ((S80806D6C)TagData.Unk18.GetValue(GetReader()));
+
+    protected override DynamicArray<S80809AF7> GetLabels() => Reader.Unk38;
 
     public EntityModel GetModel()
     {

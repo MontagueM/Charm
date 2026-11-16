@@ -153,6 +153,7 @@ public struct S80806D6C
     [SchemaField(0x224, TigerStrategy.DESTINY2_FINAL_SHAPE_8264)]
     [SchemaField(0x264, TigerStrategy.DESTINY2_LATEST)]
     public EntityModel PhysicsModel;
+    public byte UnkFlag; // skinning type?
 
     [SchemaField(0x230, TigerStrategy.DESTINY1_RISE_OF_IRON)]
     [SchemaField(0x2D0, TigerStrategy.DESTINY2_SHADOWKEEP_2601)]

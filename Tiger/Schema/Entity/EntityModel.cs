@@ -384,7 +384,7 @@ public class DynamicMeshPart : MeshPart
             return parent.MaterialVariants.GetMaterial(variantShaderIndex, parent.IsPartEnabled);
 
         if (parentResource is EntityPhysicsModelParent physicsParent)
-            return physicsParent.MaterialVariants.GetMaterial(variantShaderIndex, null);
+            return physicsParent.MaterialVariants.GetMaterial(variantShaderIndex, physicsParent.IsPartEnabled);
 
         return null;
     }

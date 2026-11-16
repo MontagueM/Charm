@@ -533,7 +533,7 @@ public partial class EntityListView : UserControl
         MainWindow.Progress.SetProgressStages(exportItems.Select((x, i) => $"Exporting {i + 1}/{exportItems.Count}: {x.DisplayName}").ToList());
         await Task.Run(() =>
         {
-            Dictionary<EntityModelParent, (HashSet<int> Groups, Dictionary<uint, uint>? State)> previousStates = new();
+            Dictionary<EntityPartStateParent, (HashSet<int> Groups, Dictionary<uint, uint>? State)> previousStates = new();
             try
             {
                 foreach (var item in exportItems)
@@ -543,6 +543,11 @@ public partial class EntityListView : UserControl
                     {
                         previousStates.TryAdd(entity.ModelParent, (entity.ModelParent.AppliedMeshGroups, entity.ModelParent.AppliedState));
                         entity.ModelParent.ApplyState(item.States, entity.VariantMap);
+                    }
+                    if (entity.PhysicsModelParent is not null)
+                    {
+                        previousStates.TryAdd(entity.PhysicsModelParent, (entity.PhysicsModelParent.AppliedMeshGroups, entity.PhysicsModelParent.AppliedState));
+                        entity.PhysicsModelParent.ApplyState(item.States, entity.VariantMap);
                     }
 
                     List<Entity> entities = new() { entity };
