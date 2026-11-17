@@ -68,11 +68,12 @@ public class FbxExporter : AbstractExporter
             }
 
             bool weaponAnimations = overrideSkele != null && scene.WeaponAnimationEntity != null && _config.GetExportAnimations();
+            string apiFbxPath = Path.Join(outputDirectory, scene.Name);
             if (weaponAnimations && scene.ExportAnimations)
-                AddAnimations(apiScene, scene.WeaponAnimationEntity!, overrideSkele!, scene.UseAnimationSelection, scene.WeaponAnimationID, scene.OverrideSkeleton,
-                    weaponPoints: GetWeaponPoints(scene), pointsSkeleton: scene.OverrideSkeleton);
+                AddAnimationsFor(apiFbxPath, () => AddAnimations(apiScene, scene.WeaponAnimationEntity!, overrideSkele!, scene.UseAnimationSelection, scene.WeaponAnimationID, scene.OverrideSkeleton,
+                    weaponPoints: GetWeaponPoints(scene), pointsSkeleton: scene.OverrideSkeleton));
             else if (scene.ExportAnimations && overrideSkele != null && scene.OverrideAnimationEntity != null && _config.GetExportAnimations())
-                AddAnimations(apiScene, scene.OverrideAnimationEntity, overrideSkele, scene.UseAnimationSelection);
+                AddAnimationsFor(apiFbxPath, () => AddAnimations(apiScene, scene.OverrideAnimationEntity, overrideSkele, scene.UseAnimationSelection));
 
             ExportScene(apiScene, Path.Join(outputDirectory, scene.Name));
 
@@ -133,7 +134,15 @@ public class FbxExporter : AbstractExporter
 
             string fileName = scene.MeshName ?? entity.Mesh.Hash;
             FbxScene fbxIndivScene = FbxScene.Create(_manager, fileName);
-            AddEntity(fbxIndivScene, entity, scene);
+            _entityFbxPath = Path.Join(savePath, fileName);
+            try
+            {
+                AddEntity(fbxIndivScene, entity, scene);
+            }
+            finally
+            {
+                _entityFbxPath = null;
+            }
             ExportScene(fbxIndivScene, Path.Join(savePath, fileName));
         }
 
@@ -180,6 +189,14 @@ public class FbxExporter : AbstractExporter
 
     private void ExportScene(FbxScene fbxScene, string outputPath)
     {
+        SaveScene(fbxScene, outputPath);
+        fbxScene.Clear();
+        _restValues.Clear();
+        _skeletonSources.Clear();
+    }
+
+    private void SaveScene(FbxScene fbxScene, string outputPath)
+    {
         // Make directory for file
         string? directory = Path.GetDirectoryName(outputPath);
         if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
@@ -202,8 +219,6 @@ public class FbxExporter : AbstractExporter
         if (fbxScene.GetRootNode().GetChildCount() > 0) // Only export if theres actually something to export
             exporter.Export(fbxScene);
         exporter.Destroy();
-        fbxScene.Clear();
-        _restValues.Clear();
     }
 
     private void AddMesh(FbxScene fbxScene, ExporterMesh mesh)
@@ -254,8 +269,8 @@ public class FbxExporter : AbstractExporter
             AddEntity(rigScene, entity, scene, skeletonNodes, first, toRigBind);
         }
 
-        AddAnimations(rigScene, rigEntity, skeletonNodes, scene.UseAnimationSelection, scene.WeaponAnimationID, animPrefix: "fp",
-            weaponPoints: GetWeaponPoints(scene), pointsSkeleton: scene.OverrideSkeleton);
+        AddAnimationsFor(outputPath, () => AddAnimations(rigScene, rigEntity, skeletonNodes, scene.UseAnimationSelection, scene.WeaponAnimationID, animPrefix: "fp",
+            weaponPoints: GetWeaponPoints(scene), pointsSkeleton: scene.OverrideSkeleton));
         ExportScene(rigScene, outputPath);
     }
 
@@ -308,7 +323,7 @@ public class FbxExporter : AbstractExporter
                 animEntity = scene.OverrideAnimationEntity;
 
             if (animEntity != null)
-                AddAnimations(fbxScene, animEntity, skeletonNodes, scene.UseAnimationSelection);
+                AddAnimationsFor(_entityFbxPath, () => AddAnimations(fbxScene, animEntity, skeletonNodes, scene.UseAnimationSelection));
         }
 
         return skeletonNodes;
@@ -671,6 +686,12 @@ public class FbxExporter : AbstractExporter
             ? FbxAnimationWriter.FindRestChannels(evaluated.Select(x => x.Data).ToList(), overrideSkele.Select(x => _restValues[x]).ToList())
             : null;
 
+        if (_animationFolder != null && _skeletonSources.TryGetValue(overrideSkele, out List<BoneNode>? sourceBones))
+        {
+            WriteIndividualAnimations(_animationFolder, sourceBones, evaluated, skipChannels);
+            return;
+        }
+
         foreach ((FileHash hash, FbxAnimationData data) in evaluated)
         {
             try
@@ -709,6 +730,77 @@ public class FbxExporter : AbstractExporter
     }
 
     private readonly Dictionary<FbxNode, float[]> _restValues = new(ReferenceEqualityComparer.Instance);
+
+    #region Individual animation files
+
+    private string? _animationFolder;
+    private string? _entityFbxPath;
+    private readonly Dictionary<List<FbxNode>, List<BoneNode>> _skeletonSources = new(ReferenceEqualityComparer.Instance);
+
+    private static string AnimationFolderFor(string fbxPath) => Path.Join(Path.GetDirectoryName(fbxPath) ?? string.Empty, "Animations", Path.GetFileName(fbxPath));
+
+    private void AddAnimationsFor(string? fbxPath, Action add)
+    {
+        _animationFolder = _config.GetExportIndividualAnimations() && fbxPath != null ? AnimationFolderFor(fbxPath) : null;
+        try
+        {
+            add();
+        }
+        finally
+        {
+            _animationFolder = null;
+        }
+    }
+
+    private void WriteIndividualAnimations(string folder, List<BoneNode> bones, List<(FileHash Hash, FbxAnimationData Data)> evaluated, bool[,]? skipChannels)
+    {
+        var timer = Stopwatch.StartNew();
+        Directory.CreateDirectory(folder);
+
+        HashSet<string> used = new(StringComparer.OrdinalIgnoreCase);
+        int written = 0;
+        foreach ((FileHash hash, FbxAnimationData data) in evaluated)
+        {
+            try
+            {
+                string fileName = data.Name;
+                foreach (char invalid in Path.GetInvalidFileNameChars())
+                    fileName = fileName.Replace(invalid, '_');
+
+                if (string.IsNullOrEmpty(fileName))
+                    fileName = hash.ToString();
+
+                string unique = fileName;
+                for (int i = 2; !used.Add(unique); i++)
+                    unique = $"{fileName}_{i}";
+
+                FbxScene animScene = FbxScene.Create(_manager, unique);
+                List<FbxNode> nodes = AddSkeleton(animScene, bones);
+                FbxAnimationWriter.Write(_manager, animScene, nodes, data, skipChannels);
+                SaveScene(animScene, Path.Join(folder, unique));
+
+                foreach (FbxNode node in nodes)
+                    _restValues.Remove(node);
+
+                _skeletonSources.Remove(nodes);
+                animScene.Clear();
+                animScene.Destroy();
+                written++;
+            }
+            catch (Exception e)
+            {
+#if DEBUG
+                throw e;
+#endif
+                Log.Error($"Skipping animation {hash}: {e.Message}");
+            }
+        }
+
+        Log.Debug($"Wrote {written} animation files to {folder} in {timer.ElapsedMilliseconds}ms");
+    }
+
+    #endregion
+
     private List<FbxNode> AddSkeleton(FbxScene fbxScene, List<BoneNode> boneNodes)
     {
         FbxNode rootNode = null;
@@ -755,6 +847,7 @@ public class FbxExporter : AbstractExporter
                 skeletonNodes[node.ParentNodeIndex].AddChild(node.Node);
             skeletonNodes.Add(node.Node);
         }
+        _skeletonSources[skeletonNodes] = boneNodes;
         return skeletonNodes;
     }
 

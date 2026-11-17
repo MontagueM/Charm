@@ -55,18 +55,43 @@ internal static class FbxAnimationWriter
             throw new ArgumentException($"The skeleton has {skeletonNodes.Count} nodes but the animation has curves for {animation.Bones.Length} bones");
         }
 
+        FbxScene scene = layer.GetScene();
         string[] components = { FbxWrapperNative.FBXSDK_CURVENODE_COMPONENT_X, FbxWrapperNative.FBXSDK_CURVENODE_COMPONENT_Y, FbxWrapperNative.FBXSDK_CURVENODE_COMPONENT_Z };
         for (int i = 0; i < skeletonNodes.Count; i++)
         {
             FbxNode node = skeletonNodes[i];
             float[][] channels = Channels(animation.Bones[i]);
-            for (int channel = 0; channel < ChannelCount; channel++)
+
+            // translation, rotation, scale
+            for (int group = 0; group < 3; group++)
             {
-                if (skipChannels != null && skipChannels[i, channel])
+                if (skipChannels != null && skipChannels[i, group * 3] && skipChannels[i, group * 3 + 1] && skipChannels[i, group * 3 + 2])
                     continue;
 
-                FbxProperty property = channel < 3 ? node.LclTranslation : channel < 6 ? node.LclRotation : node.LclScaling;
-                WriteChannel(property, layer, components[channel % 3], channels[channel], animation.FrameRate, reduce ? Tolerances[channel] : 0);
+                // FbxProperty.GetCurve looks the layer's curve node up among every curve node ever connected to the
+                // property, one per animation already written, which made exporting quadratic in the animation count. The
+                // node is created once here and the curves attached to it directly instead.
+                FbxProperty property = group == 0 ? node.LclTranslation : group == 1 ? node.LclRotation : node.LclScaling;
+                FbxAnimCurveNode curveNode = FbxAnimCurveNode.CreateTypedCurveNode(property, scene);
+                layer.AddMember(curveNode);
+
+                if (!property.ConnectSrcObject(curveNode))
+                    throw new InvalidOperationException($"Couldnt connect the animation curve node to {property.GetNameAsCStr()}");
+
+                string curveNodeName = curveNode.GetName();
+
+                for (int component = 0; component < 3; component++)
+                {
+                    int channel = group * 3 + component;
+                    if (skipChannels != null && skipChannels[i, channel])
+                        continue;
+
+                    FbxAnimCurve curve = curveNode.CreateCurve(curveNodeName, components[component]);
+                    if (curve == null)
+                        throw new InvalidOperationException($"Couldnt create an animation curve for channel {components[component]}");
+
+                    WriteKeys(curve, channels[channel], animation.FrameRate, reduce ? Tolerances[channel] : 0);
+                }
             }
         }
     }
@@ -96,16 +121,45 @@ internal static class FbxAnimationWriter
     public static bool[,] FindRestChannels(IReadOnlyList<FbxAnimationData> animations, IReadOnlyList<float[]> restValues)
     {
         var skip = new bool[restValues.Count, ChannelCount];
-        for (int bone = 0; bone < restValues.Count; bone++)
+        // pure data, bones are independent so this can run in parallel (each bone writes its own data)
+        Parallel.For(0, restValues.Count, bone =>
         {
             for (int channel = 0; channel < ChannelCount; channel++)
+                skip[bone, channel] = true;
+
+            foreach (FbxAnimationData animation in animations)
             {
-                float rest = restValues[bone][channel];
-                float tolerance = Tolerances[channel];
-                skip[bone, channel] = animations.All(animation =>
-                    bone < animation.Bones.Length && Channels(animation.Bones[bone])[channel].All(value => MathF.Abs(value - rest) <= tolerance));
+                if (bone >= animation.Bones.Length)
+                {
+                    for (int channel = 0; channel < ChannelCount; channel++)
+                        skip[bone, channel] = false;
+                    continue;
+                }
+
+                float[][] channels = Channels(animation.Bones[bone]);
+                bool anyLeft = false;
+                for (int channel = 0; channel < ChannelCount; channel++)
+                {
+                    if (!skip[bone, channel])
+                        continue;
+
+                    float rest = restValues[bone][channel];
+                    float tolerance = Tolerances[channel];
+                    foreach (float value in channels[channel])
+                    {
+                        if (!(MathF.Abs(value - rest) <= tolerance)) // not '>' so NaN counts as animated
+                        {
+                            skip[bone, channel] = false;
+                            break;
+                        }
+                    }
+                    anyLeft |= skip[bone, channel];
+                }
+
+                if (!anyLeft)
+                    break;
             }
-        }
+        });
         return skip;
     }
 
@@ -121,15 +175,6 @@ internal static class FbxAnimationWriter
         return time;
     }
 
-    private static void WriteChannel(FbxProperty property, FbxAnimLayer layer, string channel, float[] values, double frameRate, float reduceTolerance = 0)
-    {
-        FbxAnimCurve curve = property.GetCurve(layer, channel, true);
-        if (curve == null)
-            throw new InvalidOperationException($"Couldnt create an animation curve for channel {channel}, animation layer is not part of the scene.");
-
-        WriteKeys(curve, values, frameRate, reduceTolerance);
-    }
-
     internal static void WriteScalar(FbxProperty property, FbxAnimLayer layer, float[] values, double frameRate, float reduceTolerance = 0)
     {
         FbxAnimCurve curve = property.GetCurve(layer, true);
@@ -139,19 +184,41 @@ internal static class FbxAnimationWriter
         WriteKeys(curve, values, frameRate, reduceTolerance);
     }
 
+    // Key times only depend on the frame and rate, so one FbxTime per frame is shared by every curve instead of a native
+    // allocation (and finalizer) per key. KeyAdd copies the time, sharing is safe. FBX isnt thread-safe so neither is this.
+    private static FbxTime[] _timeCache = Array.Empty<FbxTime>();
+    private static double _timeCacheRate;
+
+    private static FbxTime FrameTime(int frame, double frameRate)
+    {
+        if (_timeCacheRate != frameRate)
+        {
+            _timeCache = Array.Empty<FbxTime>();
+            _timeCacheRate = frameRate;
+        }
+        if (frame >= _timeCache.Length)
+        {
+            var grown = new FbxTime[Math.Max(frame + 1, _timeCache.Length * 2)];
+            _timeCache.CopyTo(grown, 0);
+            _timeCache = grown;
+        }
+        return _timeCache[frame] ??= SecondsToTime(frame / frameRate);
+    }
+
     private static void WriteKeys(FbxAnimCurve curve, float[] values, double frameRate, float reduceTolerance)
     {
+        bool constant = IsConstant(values);
         int[]? frames = null;
-        if (reduceTolerance > 0 && values.Length > 2 && !IsConstant(values))
+        if (reduceTolerance > 0 && values.Length > 2 && !constant)
             frames = ReduceKeys(values, reduceTolerance);
 
-        int keyCount = frames?.Length ?? (IsConstant(values) ? 1 : values.Length);
+        int keyCount = frames?.Length ?? (constant ? 1 : values.Length);
 
         curve.KeyModifyBegin();
         for (int i = 0; i < keyCount; i++)
         {
             int frame = frames != null ? frames[i] : i;
-            int index = curve.KeyAdd(SecondsToTime(frame / frameRate));
+            int index = curve.KeyAdd(FrameTime(frame, frameRate));
             curve.KeySetValue(index, values[frame]);
             curve.KeySetInterpolation(index, FbxAnimCurveDef.EInterpolationType.eInterpolationLinear);
         }

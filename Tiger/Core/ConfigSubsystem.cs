@@ -25,11 +25,12 @@ public class CommonSettings
     public bool AnimatedBackground { get; set; } = true;
     public bool MotionEffects { get; set; } = true;
     public bool HolofoilShader { get; set; } = true;
-    public bool CustomRenderer { get; set; } = false;
+    public bool CustomRenderer { get; set; } = true;
     public bool SaveShaderHLSL { get; set; } = false;
     public bool SaveEquirectCubemaps { get; set; } = false;
     public bool ExportAnimations { get; set; } = false;
-    public bool ExportAdditiveAsDelta { get; set; } = false;
+    public bool ExportAdditiveAsDelta { get; set; } = true;
+    public bool ExportIndividualAnimations { get; set; } = true;
 }
 
 public class UnrealSettings
@@ -273,6 +274,17 @@ public class ConfigSubsystem : Subsystem<ConfigSubsystem>
     public bool GetExportAdditiveAsDelta()
     {
         return _settings.Common.ExportAdditiveAsDelta;
+    }
+
+    public void SetExportIndividualAnimations(bool b)
+    {
+        _settings.Common.ExportIndividualAnimations = b;
+        Save();
+    }
+
+    public bool GetExportIndividualAnimations()
+    {
+        return _settings.Common.ExportIndividualAnimations;
     }
 
     private string _configFilePath = "./config.json";

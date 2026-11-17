@@ -46,6 +46,17 @@
 
                 <ContentControl ContentTemplate="{StaticResource ConfigViewSectionTemplate}">
                     <ContentControl.Content>
+                        <local:ConfigViewSectionData Title="ANIMATION" Icon="🎬" />
+                    </ContentControl.Content>
+                </ContentControl>
+
+                <StackPanel
+                    x:Name="AnimationConfigPanel"
+                    Margin="0,10,0,50"
+                    Orientation="Vertical" />
+
+                <ContentControl ContentTemplate="{StaticResource ConfigViewSectionTemplate}">
+                    <ContentControl.Content>
                         <local:ConfigViewSectionData Title="RENDERING" Icon="🌤️" />
                     </ContentControl.Content>
                 </ContentControl>

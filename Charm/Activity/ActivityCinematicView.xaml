@@ -287,8 +287,8 @@
                 Visibility="Collapsed">
 
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="25*" />
-                    <ColumnDefinition Width="75*" />
+                    <ColumnDefinition Width="20*" />
+                    <ColumnDefinition Width="80*" />
                 </Grid.ColumnDefinitions>
 
                 <Grid

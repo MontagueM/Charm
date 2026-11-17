@@ -107,26 +107,6 @@ public partial class GeneralConfigView : UserControl
         ctf.ChangeButton.Visibility = Visibility.Hidden;
         ExportingConfigPanel.Children.Add(ctf);
 
-        // Whether to export animations with entities
-        ConfigSettingToggleControl expAnim = new()
-        {
-            SettingName = "Export Animations",
-            SettingLabel = "EXPERIMENTAL: Export animations with entities.\n- Will slow down exports and increase file size on entities with many animations."
-        };
-        bVal = _config.GetExportAnimations();
-        expAnim.SettingValue = bVal.ToString();
-        expAnim.ChangeButton.Click += ExportAnimations_OnClick;
-        ExportingConfigPanel.Children.Add(expAnim);
-
-        ConfigSettingToggleControl deltaAnims = new()
-        {
-            SettingName = "Export Additive Animations As Deltas",
-            SettingLabel = "Export additive animations as deltas so they can easily be added onto other animations (NLA/additive layers)."
-        };
-        deltaAnims.SettingValue = _config.GetExportAdditiveAsDelta().ToString();
-        deltaAnims.ChangeButton.Click += ExportAdditiveAsDelta_OnClick;
-        ExportingConfigPanel.Children.Add(deltaAnims);
-
         // Whether to export shader hlsl files
         ConfigSettingToggleControl hlsl = new()
         {
@@ -174,6 +154,40 @@ public partial class GeneralConfigView : UserControl
         ExportingConfigPanel.Children.Add(combinedFbx);
         #endregion
 
+        #region Animation
+        // ---- Animation exporting settings panel ----
+        AnimationConfigPanel.Children.Clear();
+
+        // Whether to export animations with entities
+        ConfigSettingToggleControl expAnim = new()
+        {
+            SettingName = "Export Animations",
+            SettingLabel = "Export animations with entities.\n- Can slow down export times on entities with many animations."
+        };
+        expAnim.SettingValue = _config.GetExportAnimations().ToString();
+        expAnim.ChangeButton.Click += ExportAnimations_OnClick;
+        AnimationConfigPanel.Children.Add(expAnim);
+
+        ConfigSettingToggleControl deltaAnims = new()
+        {
+            SettingName = "Export Additive Animations As Deltas",
+            SettingLabel = "Export additive animations as deltas so they can easily be added onto other animations (NLA/additive layers)."
+        };
+        deltaAnims.SettingValue = _config.GetExportAdditiveAsDelta().ToString();
+        deltaAnims.ChangeButton.Click += ExportAdditiveAsDelta_OnClick;
+        AnimationConfigPanel.Children.Add(deltaAnims);
+
+        ConfigSettingToggleControl individualAnims = new()
+        {
+            SettingName = "Export Individual Animations",
+            SettingLabel = "Export each animation as its own FBX to an Animations folder next to the model.\n" +
+                           "- WARNING: When disabled, animations are written into the model's FBX. Entities with hundreds of animations can then take many minutes to export, the time grows exponentially with the number of animations."
+        };
+        individualAnims.SettingValue = _config.GetExportIndividualAnimations().ToString();
+        individualAnims.ChangeButton.Click += ExportIndividualAnimations_OnClick;
+        AnimationConfigPanel.Children.Add(individualAnims);
+        #endregion
+
         #region Rendering
         // ---- Rendering settings panel ----
         RenderingConfigPanel.Children.Clear();
@@ -183,7 +197,7 @@ public partial class GeneralConfigView : UserControl
             ConfigSettingToggleControl cusRend = new()
             {
                 SettingName = "Custom Renderer",
-                SettingLabel = "EXPERIMENTAL: Enables a custom renderer for models.\n- Full rendering on Latest, basic on older versions."
+                SettingLabel = "Enables a custom renderer for models.\n- Full rendering on Latest, basic on older versions."
             };
             bVal = _config.GetCustomRenderer();
             cusRend.SettingValue = bVal.ToString();
@@ -431,7 +445,8 @@ public partial class GeneralConfigView : UserControl
     private void CustomRenderer_OnClick(object sender, RoutedEventArgs e)
     {
         _config.SetCustomRenderer(!_config.GetCustomRenderer());
-        ExperimentalWarning(_config.GetCustomRenderer());
+        if (!_config.GetCustomRenderer())
+            CustomWarning("It's recommended to keep this enabled for the best experience.\nIf you're having issues with it, please report! (A restart is recommended)");
 
         PopulateConfigPanel();
     }
@@ -442,11 +457,32 @@ public partial class GeneralConfigView : UserControl
         PopulateConfigPanel();
     }
 
+    private void ExportIndividualAnimations_OnClick(object sender, RoutedEventArgs e)
+    {
+        _config.SetExportIndividualAnimations(!_config.GetExportIndividualAnimations());
+        if (!_config.GetExportIndividualAnimations())
+            CustomWarning("It's recommended to keep this enabled!");
+
+        PopulateConfigPanel();
+    }
+
     private void ExportAnimations_OnClick(object sender, RoutedEventArgs e)
     {
         _config.SetExportAnimations(!_config.GetExportAnimations());
-        ExperimentalWarning(_config.GetExportAnimations());
+        //ExperimentalWarning(_config.GetExportAnimations());
 
+        PopulateConfigPanel();
+    }
+
+    private void SaveShaderHLSL_OnClick(object sender, RoutedEventArgs e)
+    {
+        _config.SetSaveShaderHLSL(!_config.GetSaveShaderHLSL());
+        PopulateConfigPanel();
+    }
+
+    private void ExportEquirectCubemaps_OnClick(object sender, RoutedEventArgs e)
+    {
+        _config.SetExportEquirectCubemaps(!_config.GetExportEquirectCubemaps());
         PopulateConfigPanel();
     }
 
@@ -464,16 +500,16 @@ public partial class GeneralConfigView : UserControl
         warn.Show();
     }
 
-    private void SaveShaderHLSL_OnClick(object sender, RoutedEventArgs e)
+    private void CustomWarning(string message)
     {
-        _config.SetSaveShaderHLSL(!_config.GetSaveShaderHLSL());
-        PopulateConfigPanel();
-    }
-
-    private void ExportEquirectCubemaps_OnClick(object sender, RoutedEventArgs e)
-    {
-        _config.SetExportEquirectCubemaps(!_config.GetExportEquirectCubemaps());
-        PopulateConfigPanel();
+        NotificationBanner warn = new()
+        {
+            Icon = "⚠️",
+            Title = "WARNING!",
+            Description = message,
+            Style = NotificationBanner.PopupStyle.Warning
+        };
+        warn.Show();
     }
 }
 

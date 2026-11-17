@@ -88,7 +88,7 @@ public partial class ActivityCinematicView : UserControl
 
         _current = cinematic;
         int actors = cinematic.Scenes.SelectMany(x => x.Actors).Where(x => !x.IsCamera).Select(x => x.ActorHash).Distinct().Count();
-        DetailsInfo.Text = $"{cinematic.Scenes.Count} scenes, {FormatTime(cinematic.Seconds)}, {actors} actors";
+        DetailsInfo.Text = $"{cinematic.Scenes.Count} scenes, {FormatTime(cinematic.Seconds)}";
 
         ActorList.ItemsSource = cinematic.Scenes.SelectMany(x => x.Actors).GroupBy(x => x.ModelEntity?.ToString() ?? $"actor {x.ActorHash:X8}").Select(group =>
         {
@@ -236,7 +236,7 @@ public partial class ActivityCinematicView : UserControl
     private static string FormatTime(double seconds)
     {
         TimeSpan time = TimeSpan.FromSeconds(seconds);
-        return time.TotalHours >= 1 ? time.ToString(@"h\:mm\:ss\.f") : time.ToString(@"m\:ss\.f");
+        return time.ToString(@"m\:ss");
     }
 }
 
