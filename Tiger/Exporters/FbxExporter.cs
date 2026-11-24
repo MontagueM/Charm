@@ -280,7 +280,7 @@ public class FbxExporter : AbstractExporter
         if (overrideSkele != null)
             skeletonNodes = overrideSkele;
         else if (entity.BoneNodes != null && entity.BoneNodes.Count > 0)
-            skeletonNodes = AddSkeleton(fbxScene, entity.BoneNodes);
+            skeletonNodes = AddSkeleton(fbxScene, entity.BoneNodes, entity.ActorName ?? "Armature");
         else if (scene.OverrideSkeleton != null)
             skeletonNodes = AddSkeleton(fbxScene, scene.OverrideSkeleton.GetBoneNodes());
         else
@@ -801,7 +801,7 @@ public class FbxExporter : AbstractExporter
 
     #endregion
 
-    private List<FbxNode> AddSkeleton(FbxScene fbxScene, List<BoneNode> boneNodes)
+    private List<FbxNode> AddSkeleton(FbxScene fbxScene, List<BoneNode> boneNodes, string armatureName = "Armature")
     {
         FbxNode rootNode = null;
         List<FbxNode> skeletonNodes = new();
@@ -837,7 +837,7 @@ public class FbxExporter : AbstractExporter
             {
                 FbxSkeleton nodeatt = FbxSkeleton.Create(_manager, node.HashString);
                 nodeatt.SetSkeletonType(FbxSkeleton.EType.eRoot);
-                rootNode = FbxNode.Create(_manager, "Armature");
+                rootNode = FbxNode.Create(_manager, armatureName);
                 rootNode.AddChild(node.Node);
                 rootNode.SetNodeAttribute(nodeatt);
             }

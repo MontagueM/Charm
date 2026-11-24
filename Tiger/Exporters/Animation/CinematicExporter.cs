@@ -122,6 +122,11 @@ public static class CinematicExporter
 
                 ExporterEntity exporterEntity = exporterScene.AddEntity(model, parts, model.Skeleton?.GetBoneNodes() ?? new List<BoneNode>(), useGivenEnt: true);
                 exporterEntity.ActorHash = key;
+                if (key != CinematicExportData.CameraKey)
+                {
+                    string actorName = GlobalStrings.Get().GetString(key);
+                    exporterEntity.ActorName = string.IsNullOrEmpty(actorName) ? $"{key:X8}" : actorName;
+                }
             }
             catch (Exception e)
             {
@@ -255,6 +260,12 @@ public static class CinematicExporter
         return values;
     }
 
+    private static HashSet<uint> PlayerNames = new[] { "pla", "player" }
+        .Concat(Enumerable.Range(0, 10).Select(x => $"pla{x}"))
+        .Concat(Enumerable.Range(0, 10).Select(x => $"player{x}"))
+        .Select(x => Helpers.Fnv1a32(x))
+        .ToHashSet();
+
     private static void WriteTimeline(Cinematic cinematic, CinematicExportData data, string savePath, string name)
     {
         var timeline = new
@@ -266,6 +277,12 @@ public static class CinematicExporter
             TotalFrames = cinematic.TotalFrames,
             SensorWidth,
             SensorHeight,
+
+            Transform = cinematic.Transform is { } transform ? new
+            {
+                Translation = new[] { transform.Translation.X, transform.Translation.Y, transform.Translation.Z },
+                Rotation = new[] { transform.Rotation.X, transform.Rotation.Y, transform.Rotation.Z, transform.Rotation.W },
+            } : null,
 
             Camera = data.FocusDistance == null || data.FStop == null ? null : new
             {
@@ -283,8 +300,9 @@ public static class CinematicExporter
                 CameraCuts = scene.CameraCuts.Select(cut => new { Actor = $"{cut.ActorHash:X8}", cut.Start, cut.Duration }).ToList(),
                 Actors = scene.Actors.Select(actor => new
                 {
-                    Actor = $"{actor.ActorHash:X8}",
+                    Actor = GlobalStrings.Get().GetString(actor.ActorHash),
                     actor.IsCamera,
+                    IsPlayer = !actor.IsCamera && PlayerNames.Contains(actor.ActorHash),
                     actor.Plays,
                     actor.Start,
                     actor.Duration,
@@ -292,6 +310,7 @@ public static class CinematicExporter
                     AnimationEntity = actor.AnimationEntity?.ToString(),
                     Clip = actor.Clip?.Hash.ToString(),
                 }).ToList()
+
             }).ToList()
         };
 

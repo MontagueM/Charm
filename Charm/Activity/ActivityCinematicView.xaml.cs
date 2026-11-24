@@ -37,7 +37,8 @@ public partial class ActivityCinematicView : UserControl
         CinematicList.ItemsSource = cinematics.Select(x => new CinematicItem
         {
             Name = x.Name,
-            Entity = x.Entity
+            Entity = x.Entity,
+            Transform = x.Transform
         }).ToList();
 
         ActorList.ItemsSource = null;
@@ -65,7 +66,7 @@ public partial class ActivityCinematicView : UserControl
         Cinematic? cinematic = null;
         try
         {
-            cinematic = await Task.Run(() => Cinematic.Load(item.Entity, item.Name));
+            cinematic = await Task.Run(() => Cinematic.Load(item.Entity, item.Name, item.Transform));
         }
         catch (Exception ex)
         {
@@ -244,6 +245,7 @@ public class CinematicItem
 {
     public string Name { get; set; } = "";
     public FileHash Entity { get; set; } = null!;
+    public Tiger.Schema.MapTransform Transform { get; set; }
     public string Hash => Entity.ToString();
 }
 

@@ -469,6 +469,7 @@ public class ExporterEntity
     public List<BoneNode> BoneNodes { get; set; } = new();
     public int AttachmentBoneIndex = -1;
     public uint ActorHash; // cinematics only
+    public string? ActorName; // cinematics only
     public Vector4 TranslationOffset = Vector4.Zero;
     public Vector4 RotationOffset = Vector4.Quaternion;
     public float ScaleOffset = 1f; // held weapon scale

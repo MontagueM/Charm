@@ -56,6 +56,7 @@ public class Cinematic
     public FileHash Hash { get; }
     public string Name { get; }
     public List<CinematicScene> Scenes { get; } = new();
+    public MapTransform? Transform { get; private set; }
 
     public Dictionary<FileHash, List<Animation.Animation>> EntityClips { get; } = new();
     public double Seconds => Scenes.Count == 0 ? 0 : Scenes[^1].StartSeconds + Scenes[^1].Seconds;
@@ -67,7 +68,7 @@ public class Cinematic
         Name = name;
     }
 
-    public static Cinematic? Load(FileHash entityHash, string name)
+    public static Cinematic? Load(FileHash entityHash, string name, MapTransform? transform = null)
     {
         Entity.Entity entity = FileResourcer.Get().GetFile<Entity.Entity>(entityHash).EnsureLoaded();
         S80805FB7? data = entity.GetCinematic();
@@ -77,7 +78,7 @@ public class Cinematic
             return null;
         }
 
-        Cinematic cinematic = new(entityHash, name);
+        Cinematic cinematic = new(entityHash, name) { Transform = transform };
         int index = 0;
 
         foreach (var sceneData in data.Value.Scenes)

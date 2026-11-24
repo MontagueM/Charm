@@ -35,6 +35,7 @@ namespace Tiger.Schema.Activity
         public string BubbleName;
         public string Destination;
         public FileHash Entity;
+        public MapTransform Transform;
     }
 
     public struct ActivityEntity
@@ -175,7 +176,8 @@ namespace Tiger.Schema.Activity.DESTINY1_RISE_OF_IRON
                                         Name = name.Split(":")[0],
                                         BubbleName = GlobalStrings.Get().GetString(phase.UnkName1),
                                         Destination = DestinationName,
-                                        Entity = entityHash
+                                        Entity = entityHash,
+                                        Transform = dataEntry.Transfrom
                                     });
                                 }
                             }
@@ -454,7 +456,8 @@ namespace Tiger.Schema.Activity.DESTINY2_SHADOWKEEP_2601
                                     Name = name.Split(":")[0],
                                     BubbleName = entities.BubbleName,
                                     Destination = DestinationName,
-                                    Entity = entityHash
+                                    Entity = entityHash,
+                                    Transform = entry.Transfrom
                                 });
                             }
                         }
@@ -768,7 +771,8 @@ namespace Tiger.Schema.Activity.DESTINY2_BEYONDLIGHT_3402 // BL + all the way to
                                 Name = devName ?? (destination == cinematic.Destination.ToString() ? bubbleName : destination),
                                 BubbleName = bubbleName,
                                 Destination = destination,
-                                Entity = cinematic.CinematicEntity.Hash
+                                Entity = cinematic.CinematicEntity.Hash,
+                                Transform = cinematic.Transform
                             });
                         }
                     }
