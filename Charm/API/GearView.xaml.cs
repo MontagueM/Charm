@@ -99,6 +99,7 @@ public partial class GearView : UserControl, INotifyPropertyChanged
             SelectedItemsList.DisplayItems();
         };
         ItemCategories.CollectionChanged += (s, e) => Categories.DisplayItems();
+        CharacterImport.CharacterChosen += CharacterImport_CharacterChosen;
     }
 
     private void UserControl_Loaded(object sender, System.Windows.RoutedEventArgs e)
@@ -112,6 +113,9 @@ public partial class GearView : UserControl, INotifyPropertyChanged
 
         if (ConfigSubsystem.Get().GetExportAnimations())
             ExportAnimationsButton.Visibility = Visibility.Visible;
+
+        if (Strategy.IsLatest())
+            ImportCharacterButton.Visibility = Visibility.Visible;
 
 #if DEBUG
         DareViewDevPanel.Visibility = Visibility.Visible;
@@ -951,6 +955,108 @@ public partial class GearView : UserControl, INotifyPropertyChanged
         translate.X = (int)Math.Round(position.X * x);
         translate.Y = (int)Math.Round(position.Y * y);
     }
+
+    #region Character import
+
+    private void ImportCharacter_Click(object sender, RoutedEventArgs e)
+    {
+        if (ItemCategories.Count == 0)
+        {
+            new NotificationBanner
+            {
+                Icon = "⚠️",
+                Title = "Still Loading",
+                Description = "Wait for the gear list to finish loading before importing a character.",
+                Style = NotificationBanner.PopupStyle.Warning
+            }.Show();
+            return;
+        }
+
+        CharacterImport.Open();
+    }
+
+    private void CharacterImport_CharacterChosen(Bungie.BungieCharacter character)
+    {
+        var entries = ItemCategories
+            .SelectMany(c => c.Items)
+            .GroupBy(x => x.Item.ApiHash)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        foreach (var removed in SelectedItems)
+        {
+            removed.ResetOverrideShader();
+        }
+
+        SelectedItems.Clear();
+
+        int added = 0;
+        List<uint> missing = new();
+
+        foreach (var equipped in character.Equipment)
+        {
+            if (!CharacterImport.ShouldImport(equipped.BucketHash))
+                continue;
+
+            InventoryItem? baseItem = Investment.Get().TryGetInventoryItem(new TigerHash(equipped.ItemHash));
+            if (baseItem is null)
+            {
+                missing.Add(equipped.ItemHash);
+                continue;
+            }
+
+            InventoryItem? model = ResolveImportedAppearance(equipped, baseItem);
+            if (model is null)
+                continue;
+
+            if (!entries.TryGetValue(model.ApiHash, out Gear_ItemEntry? entry))
+                entry = new Gear_ItemEntry(model, DefaultShader);
+
+            if (!SelectedItems.Contains(entry))
+            {
+                entry.IsNewlyAdded = true;
+                SelectedItems.Add(entry);
+                added++;
+            }
+
+            InventoryItem? shader = equipped.PlugHashes
+                .Select(h => Investment.Get().TryGetInventoryItem(new TigerHash(h)))
+                .FirstOrDefault(i => i is not null && i.IsShader);
+
+            if (shader is not null && shader.ApiHash != DefaultShaderApiHash && entry.CanOverrideShader)
+                entry.OverrideShader = new APIPlugItem(shader);
+        }
+
+        string who = $"{character.ClassType} ({character.Membership.DisplayName})";
+        Log.Info($"Character import: {who}, added {added} items, {missing.Count} missing locally: {string.Join(", ", missing)}");
+
+        new NotificationBanner
+        {
+            Icon = missing.Count == 0 ? "☑️" : "⚠️",
+            Title = "Character Imported",
+            Description = missing.Count == 0
+                ? $"Added {added} items from {who}."
+                : $"Added {added} items from {who}. {missing.Count} equipped item(s) aren't in your game files (they may be newer than your install).",
+            Style = missing.Count == 0 ? NotificationBanner.PopupStyle.Information : NotificationBanner.PopupStyle.Warning
+        }.Show();
+    }
+
+
+    private static InventoryItem? ResolveImportedAppearance(Bungie.BungieEquippedItem equipped, InventoryItem baseItem)
+    {
+        IEnumerable<InventoryItem?> candidates = equipped.PlugHashes
+            .Select(h => Investment.Get().TryGetInventoryItem(new TigerHash(h)))
+            .Where(i => i is not null && i.IsOrnament)
+            .Prepend(equipped.OverrideStyleItemHash is uint style and not 0
+                ? Investment.Get().TryGetInventoryItem(new TigerHash(style))
+                : null)
+            .Append(baseItem);
+
+        return candidates.FirstOrDefault(i => i is not null
+            && !i.IsShader && !i.IsEmote && !i.IsFinisher
+            && ShouldAddToList(i));
+    }
+
+    #endregion
 
     private void HelpButton_Click(object sender, RoutedEventArgs e)
     {

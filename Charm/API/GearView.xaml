@@ -762,6 +762,28 @@
                     </ToggleButton>
 
                     <Button
+                        x:Name="ImportCharacterButton"
+                        Grid.Row="0"
+                        Margin="0,0,0,5"
+                        HorizontalAlignment="Right"
+                        Click="ImportCharacter_Click"
+                        Style="{DynamicResource D2StyleButton}"
+                        Visibility="Collapsed">
+                        <local:GenericTooltipProperties.TooltipData>
+                            <local:GenericTooltip
+                                Name="IMPORT CHARACTER"
+                                Description="Allows importing of a player's guardians equipped gear/weapons from the Bungie API."
+                                Style="Category" />
+                        </local:GenericTooltipProperties.TooltipData>
+                        <TextBlock
+                            Margin="5,0,5,0"
+                            d:FontFamily="Haas Grot Text 55 Roman"
+                            FontFamily="{DynamicResource Haas Grot Text 55 Roman Keys}"
+                            FontSize="16"
+                            Text="Import" />
+                    </Button>
+
+                    <Button
                         x:Name="Multi3DButton"
                         Grid.Row="1"
                         HorizontalAlignment="Right"
@@ -1116,5 +1138,10 @@
             </Grid>
         </Grid>
 
+        <local:CharacterImportPanel
+            x:Name="CharacterImport"
+            Grid.RowSpan="3"
+            Panel.ZIndex="100"
+            Visibility="Collapsed" />
     </Grid>
 </UserControl>

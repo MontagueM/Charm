@@ -280,3 +280,4 @@ FakesAssemblies/
 !Charm/Assets/*
 .vscode/tasks.json
 .vscode/launch.json
+bungo_key.txt

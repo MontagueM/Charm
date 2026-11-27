@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -17,6 +17,14 @@
     <RunPostBuildEvent>Always</RunPostBuildEvent>
     <SatelliteResourceLanguages></SatelliteResourceLanguages>
   </PropertyGroup>
+
+  <PropertyGroup>
+    <CharmBungieApiKey>$(CHARM_BUNGIE_API_KEY)</CharmBungieApiKey>
+    <CharmBungieApiKey Condition="'$(CharmBungieApiKey)' == '' And Exists('$(MSBuildProjectDirectory)\bungo_key.txt')">$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\bungo_key.txt').Trim())</CharmBungieApiKey>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CharmBungieApiKey)' != ''">
+    <AssemblyMetadata Include="BungieApiKey" Value="$(CharmBungieApiKey)" />
+  </ItemGroup>
 
   <ItemGroup>
     <None Remove="Assets\icons\crucible.svg" />
