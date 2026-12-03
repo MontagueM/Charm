@@ -549,7 +549,7 @@ public partial class GearView : UserControl, INotifyPropertyChanged
                 MainWindow.Current.MakeNewTab($"{apiItem.Item.Name} {apiItem.Item.GetItemIndex()} - 3D", renderer as UserControl);
                 MainWindow.Current.SetNewestTabSelected();
 
-                renderer.LoadInvestmentItem(item);
+                LoadWithShaderOverrides(new[] { apiItem }, () => renderer.LoadInvestmentItem(item));
             }
             return;
         }
@@ -595,7 +595,27 @@ public partial class GearView : UserControl, INotifyPropertyChanged
             var renderer = IRenderer.CreateRenderer(nameof(GearView));
             MainWindow.Current.MakeNewTab($"Gear 3D MultiView", renderer as UserControl);
             MainWindow.Current.SetNewestTabSelected();
-            renderer.LoadInvestmentItems(items);
+            LoadWithShaderOverrides(SelectedItems, () => renderer.LoadInvestmentItems(items));
+        }
+    }
+
+    private static void LoadWithShaderOverrides(IEnumerable<Gear_ItemEntry> entries, Action load)
+    {
+        List<Gear_ItemEntry> list = entries.ToList();
+        try
+        {
+            foreach (var entry in list)
+            {
+                entry.Item.OverrideShader = entry.ExportShader;
+            }
+            load();
+        }
+        finally
+        {
+            foreach (var entry in list)
+            {
+                entry.Item.OverrideShader = null;
+            }
         }
     }
 
