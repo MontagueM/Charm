@@ -738,51 +738,53 @@ namespace Tiger.Schema.Activity.DESTINY2_BEYONDLIGHT_3402 // BL + all the way to
 
             List<CinematicReference> all = new();
             HashSet<uint> seen = new();
-            foreach (var phase in _tag.Unk40)
+
+            List<S80808948> entries = new();
+            entries.AddRange(_tag.Unk40.SelectMany(x => x.Unk38));
+            entries.AddRange(_tag.Unk50.SelectMany(x => x.Unk18));
+
+            foreach (var bubble in entries)
             {
-                foreach (var bubble in phase.Unk38)
+                if (bubble.UnkEntityReference is null)
+                    continue;
+
+                string bubbleName = stringContainer is null ? bubble.BubbleName : stringContainer.GetStringFromHash(bubble.BubbleName);
+
+                List<CinematicReference> found = new();
+                try
                 {
-                    if (bubble.UnkEntityReference is null)
-                        continue;
-
-                    string bubbleName = stringContainer is null ? bubble.BubbleName : stringContainer.GetStringFromHash(bubble.BubbleName);
-
-                    List<CinematicReference> found = new();
-                    try
+                    Tag<S80808EBE> components = FileResourcer.Get().GetSchemaTag<S80808EBE>(bubble.UnkEntityReference.TagData.Unk18.Hash);
+                    foreach (var resource in components.TagData.EntityComponents)
                     {
-                        Tag<S80808EBE> components = FileResourcer.Get().GetSchemaTag<S80808EBE>(bubble.UnkEntityReference.TagData.Unk18.Hash);
-                        foreach (var resource in components.TagData.EntityComponents)
+                        EntityComponent? component = resource.EntityComponentParent?.TagData.EntityComponent;
+                        if (component is null)
+                            continue;
+
+                        using TigerReader reader = component.GetReader();
+                        if (component.TagData.Unk18.GetValue(reader) is not S8080460C cinematic || cinematic.CinematicEntity is null)
+                            continue;
+
+                        if (cinematic.CinematicEntity.Hash.IsInvalid() || !seen.Add(cinematic.CinematicEntity.Hash))
+                            continue;
+
+                        string destination = GlobalStrings.Get().GetString(cinematic.Destination);
+
+                        found.Add(new CinematicReference
                         {
-                            EntityComponent? component = resource.EntityComponentParent?.TagData.EntityComponent;
-                            if (component is null)
-                                continue;
-
-                            using TigerReader reader = component.GetReader();
-                            if (component.TagData.Unk18.GetValue(reader) is not S8080460C cinematic || cinematic.CinematicEntity is null)
-                                continue;
-
-                            if (cinematic.CinematicEntity.Hash.IsInvalid() || !seen.Add(cinematic.CinematicEntity.Hash))
-                                continue;
-
-                            string destination = GlobalStrings.Get().GetString(cinematic.Destination);
-
-                            found.Add(new CinematicReference
-                            {
-                                Name = devName ?? (destination == cinematic.Destination.ToString() ? bubbleName : destination),
-                                BubbleName = bubbleName,
-                                Destination = destination,
-                                Entity = cinematic.CinematicEntity.Hash,
-                                Transform = cinematic.Transform
-                            });
-                        }
+                            Name = devName ?? (destination == cinematic.Destination.ToString() ? bubbleName : destination),
+                            BubbleName = bubbleName,
+                            Destination = destination,
+                            Entity = cinematic.CinematicEntity.Hash,
+                            Transform = cinematic.Transform
+                        });
                     }
-                    catch (Exception e)
-                    {
-                        Log.Warning($"Couldnt read the cinematics of bubble {bubbleName}: {e.Message}");
-                    }
-
-                    all.AddRange(found);
                 }
+                catch (Exception e)
+                {
+                    Log.Warning($"Couldnt read the cinematics of bubble {bubbleName}: {e.Message}");
+                }
+
+                all.AddRange(found);
             }
 
             if (devName is not null && all.Count > 1)
