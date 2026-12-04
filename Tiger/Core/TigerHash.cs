@@ -235,6 +235,9 @@ public class FileHash : TigerHash
 
     public ushort FileIndex => (ushort)(Hash32 & 0x1fff);
     public bool IsRedacted => this.CheckRedacted();
+
+    public sbyte Type => this.GetFileMetadata().Type;
+    public sbyte SubType => this.GetFileMetadata().SubType;
 }
 
 public static class FileHashExtensions

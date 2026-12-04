@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+﻿using System;
+using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
@@ -6,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Arithmic;
 using Tiger;
 using Tiger.Schema.Investment;
 
@@ -281,11 +283,37 @@ public partial class MainMenuView : UserControl
                 strategyIcon = ApiImageUtils.MakeIcon(new FileHash(0x80DC112A));
                 break;
             case TigerStrategy.DESTINY2_LATEST:
-                GradientGrid.Visibility = Visibility.Hidden;
-                MotDecor.Visibility = Visibility.Visible;
-                MotDecorGradient.Source = ApiImageUtils.MakeIcon(new FileHash(0x80A04094));
-                MotDecorBackground.Source = ApiImageUtils.MakeIcon(new FileHash(0x80A04092));
-                strategyIcon = ApiImageUtils.MakeIcon(new FileHash(0x812C67C0));
+                {
+                    GradientGrid.Visibility = Visibility.Hidden;
+                    MotDecor.Visibility = Visibility.Visible;
+
+                    var gradient = new FileHash(0x80A04094);
+                    var background = new FileHash(0x80A04092);
+                    var icon = new FileHash(0x812C67C0);
+
+                    try
+                    {
+                        if (gradient is not null && (gradient.Type == 32 && gradient.SubType == 1))
+                            MotDecorGradient.Source = ApiImageUtils.MakeIcon(gradient);
+                        else
+                            Log.Error($"Gradient {(gradient ?? FileHash.InvalidHash32):X8} is not a texture anymore!");
+
+                        if (background is not null && (background.Type == 32 && background.SubType == 1))
+                            MotDecorBackground.Source = ApiImageUtils.MakeIcon(background);
+                        else
+                            Log.Error($"Background {(background ?? FileHash.InvalidHash32):X8} is not a texture anymore!");
+
+                        if (icon is not null && (icon.Type == 32 && icon.SubType == 1))
+                            strategyIcon = ApiImageUtils.MakeIcon(icon);
+                        else
+                            Log.Error($"Icon {(icon ?? FileHash.InvalidHash32):X8} is not a texture anymore!");
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error($"Failed to load latest strategy theme: {ex}");
+                    }
+                }
+
                 break;
         }
         StrategyIcon.Source = strategyIcon;
