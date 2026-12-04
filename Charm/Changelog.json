@@ -1,5 +1,29 @@
 [
     {
+        "version": "3.5.5",
+        "date": "12-3-2026",
+        "changes": [
+            {
+                "title": "Additions",
+                "notes": [
+                    "Animations: Added in-engine cinematic exporting and viewing.",
+                    "Animations: Added a setting to export additive animations as delta anims (for NLA/easier layering).",
+                    "Gear: Added the ability to import equipped character gear from a player's Bungie ID.",
+                    "Animations are now exported as individual FBX files by default to greatly decrease export times on entities with hundreds of animations (can change in settings)."
+                ]
+            },
+            {
+                "title": "Fixes",
+                "notes": [
+                    "Entity weapons are now properly scaled.",
+                    "Entities now export without their damage mesh parts by default.",
+                    "Fixed physics/cloth mesh sometimes not exporting on certain entity variants.",
+                    "Gear with an override shader will now apply in the renderer as well."
+                ]
+            }
+        ]
+    },
+    {
         "version": "3.5.2",
         "date": "11-6-2026",
         "changes": [
